@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MAG Routine Editor</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <h1>MAG Routine Editor</h1>
+        <div class="controls">
+          <label>
+            Apparatus
+            <select id="apparatus">
+              <option value="FX">Floor (FX)</option>
+              <option value="PH">Pommel Horse (PH)</option>
+              <option value="SR">Still Rings (SR)</option>
+              <option value="PB">Parallel Bars (PB)</option>
+              <option value="HB">Horizontal Bar (HB)</option>
+              <option value="VT">Vault (VT)</option>
+            </select>
+          </label>
+          <label>
+            Level
+            <select id="level">
+              <option value="senior">Senior</option>
+              <option value="junior">Junior</option>
+              <option value="youth">Youth</option>
+              <option value="child">Child</option>
+            </select>
+          </label>
+          <label id="vault-count-label" hidden>
+            Vault count
+            <select id="vault-count">
+              <option value="1">1</option>
+              <option value="2">2</option>
+            </select>
+          </label>
+        </div>
+      </header>
+      <main>
+        <section class="editor-panel">
+          <textarea
+            id="routine-input"
+            spellcheck="false"
+            placeholder="I.19, (NW→SW II.1+III.3), I.61"
+          ></textarea>
+          <p id="syntax-hint" class="hint"></p>
+        </section>
+        <aside class="results-panel">
+          <section id="score-panel">
+            <h2>D-Score</h2>
+            <dl id="score-breakdown"></dl>
+            <p id="score-total" class="total"></p>
+          </section>
+          <section id="diagnostics-panel">
+            <h2>Diagnostics</h2>
+            <ul id="diagnostics-list"></ul>
+          </section>
+        </aside>
+      </main>
+    </div>
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>

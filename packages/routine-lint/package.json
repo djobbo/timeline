@@ -1,0 +1,27 @@
+{
+  "name": "routine-lint",
+  "version": "0.0.0",
+  "description": "MAG routine linter — rules, counting, CV, D-score",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "test": "vp test",
+    "check": "vp check"
+  },
+  "dependencies": {
+    "cop-data": "workspace:*",
+    "effect": "catalog:",
+    "routine-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^25.6.2",
+    "@typescript/native-preview": "7.0.0-dev.20260509.2",
+    "typescript": "^6.0.3",
+    "vite-plus": "catalog:"
+  }
+}

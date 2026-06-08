@@ -1,0 +1,25 @@
+{
+  "apparatus": "VT",
+  "cycle": "2025-2028",
+  "vaults": [
+    {
+      "vaultId": "5.2",
+      "name": "Round-off flic-flac with 2/1 turn off",
+      "value": 5.2,
+      "restrictions": []
+    },
+    {
+      "vaultId": "6.0",
+      "name": "Round-off flic-flac with 1/1 turn off",
+      "value": 6.0,
+      "restrictions": []
+    },
+    { "vaultId": "4.8", "name": "Round-off flic-flac tucked", "value": 4.8, "restrictions": [] },
+    {
+      "vaultId": "3.2",
+      "name": "Handspring tucked",
+      "value": 3.2,
+      "restrictions": [{ "levels": ["child"], "reason": "Not permitted at child level" }]
+    }
+  ]
+}

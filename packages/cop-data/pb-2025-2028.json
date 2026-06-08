@@ -1,0 +1,87 @@
+{
+  "apparatus": "PB",
+  "cycle": "2025-2028",
+  "elements": [
+    {
+      "copId": "I.1",
+      "group": "I",
+      "number": "1",
+      "name": "Support swing",
+      "value": "A",
+      "elementGroup": "I",
+      "tags": [],
+      "restrictions": []
+    },
+    {
+      "copId": "I.2",
+      "group": "I",
+      "number": "2",
+      "name": "Support hold",
+      "value": "B",
+      "elementGroup": "I",
+      "tags": [],
+      "restrictions": []
+    },
+    {
+      "copId": "II.1",
+      "group": "II",
+      "number": "1",
+      "name": "Upper arm hold",
+      "value": "B",
+      "elementGroup": "II",
+      "tags": [],
+      "restrictions": []
+    },
+    {
+      "copId": "II.2",
+      "group": "II",
+      "number": "2",
+      "name": "Upper arm swing",
+      "value": "C",
+      "elementGroup": "II",
+      "tags": [],
+      "restrictions": []
+    },
+    {
+      "copId": "III.1",
+      "group": "III",
+      "number": "1",
+      "name": "Long swing",
+      "value": "B",
+      "elementGroup": "III",
+      "tags": ["flight"],
+      "restrictions": []
+    },
+    {
+      "copId": "III.2",
+      "group": "III",
+      "number": "2",
+      "name": "Release and regrasp",
+      "value": "D",
+      "elementGroup": "III",
+      "tags": ["flight", "release"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.1",
+      "group": "IV",
+      "number": "1",
+      "name": "Dismount tucked",
+      "value": "B",
+      "elementGroup": "IV",
+      "tags": ["dismount"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.2",
+      "group": "IV",
+      "number": "2",
+      "name": "Dismount double salto",
+      "value": "E",
+      "elementGroup": "IV",
+      "tags": ["dismount"],
+      "restrictions": []
+    }
+  ],
+  "cvForbiddenPairs": [{ "from": "III.1", "to": "III.2", "reason": "Example PB forbidden pair" }]
+}

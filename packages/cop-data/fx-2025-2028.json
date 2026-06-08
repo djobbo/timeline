@@ -1,0 +1,271 @@
+{
+  "apparatus": "FX",
+  "cycle": "2025-2028",
+  "elements": [
+    {
+      "copId": "I.1",
+      "group": "I",
+      "number": "1",
+      "name": "V-sit (2 s.)",
+      "value": "A",
+      "elementGroup": "I",
+      "tags": ["strength"],
+      "restrictions": []
+    },
+    {
+      "copId": "I.2",
+      "group": "I",
+      "number": "2",
+      "name": "L-sit (2 s.)",
+      "value": "A",
+      "elementGroup": "I",
+      "tags": ["strength"],
+      "restrictions": []
+    },
+    {
+      "copId": "I.3",
+      "group": "I",
+      "number": "3",
+      "name": "Straddle L-sit (2 s.)",
+      "value": "B",
+      "elementGroup": "I",
+      "tags": ["strength"],
+      "restrictions": []
+    },
+    {
+      "copId": "I.19",
+      "group": "I",
+      "number": "19",
+      "name": "Handstand (2 s.)",
+      "value": "B",
+      "elementGroup": "I",
+      "tags": [],
+      "restrictions": []
+    },
+    {
+      "copId": "I.31",
+      "group": "I",
+      "number": "31",
+      "name": "1/2 or 1/1 turn in handstand",
+      "value": "C",
+      "elementGroup": "I",
+      "tags": [],
+      "restrictions": []
+    },
+    {
+      "copId": "I.48",
+      "group": "I",
+      "number": "48",
+      "name": "Manna (2 s.)",
+      "value": "C",
+      "elementGroup": "I",
+      "tags": ["strength"],
+      "restrictions": []
+    },
+    {
+      "copId": "I.61",
+      "group": "I",
+      "number": "61",
+      "name": "Balance on one leg",
+      "value": "B",
+      "elementGroup": "I",
+      "tags": ["balance"],
+      "restrictions": []
+    },
+    {
+      "copId": "I.62",
+      "group": "I",
+      "number": "62",
+      "name": "Balance on one leg with turn",
+      "value": "C",
+      "elementGroup": "I",
+      "tags": ["balance"],
+      "restrictions": []
+    },
+    {
+      "copId": "I.70",
+      "group": "I",
+      "number": "70",
+      "name": "Circle forward",
+      "value": "B",
+      "elementGroup": "I",
+      "tags": ["circle"],
+      "restrictions": []
+    },
+    {
+      "copId": "I.71",
+      "group": "I",
+      "number": "71",
+      "name": "Flair",
+      "value": "C",
+      "elementGroup": "I",
+      "tags": ["flair"],
+      "restrictions": []
+    },
+    {
+      "copId": "I.72",
+      "group": "I",
+      "number": "72",
+      "name": "Russian wendeswing",
+      "value": "C",
+      "elementGroup": "I",
+      "tags": ["russian"],
+      "restrictions": []
+    },
+    {
+      "copId": "II.1",
+      "group": "II",
+      "number": "1",
+      "name": "Salto forward tucked",
+      "value": "B",
+      "elementGroup": "II",
+      "tags": ["salto", "forward"],
+      "restrictions": []
+    },
+    {
+      "copId": "II.2",
+      "group": "II",
+      "number": "2",
+      "name": "Salto forward piked",
+      "value": "C",
+      "elementGroup": "II",
+      "tags": ["salto", "forward"],
+      "restrictions": []
+    },
+    {
+      "copId": "II.3",
+      "group": "II",
+      "number": "3",
+      "name": "Salto forward straight",
+      "value": "D",
+      "elementGroup": "II",
+      "tags": ["salto", "forward"],
+      "restrictions": []
+    },
+    {
+      "copId": "II.38",
+      "group": "II",
+      "number": "38",
+      "name": "Salto forward with 1/1 turn",
+      "value": "C",
+      "elementGroup": "II",
+      "tags": ["salto", "forward", "turn-connection-forbidden"],
+      "restrictions": []
+    },
+    {
+      "copId": "II.40",
+      "group": "II",
+      "number": "40",
+      "name": "Salto forward with 5/2 turns",
+      "value": "E",
+      "elementGroup": "II",
+      "tags": ["salto", "forward", "turn-connection-forbidden"],
+      "restrictions": []
+    },
+    {
+      "copId": "III.1",
+      "group": "III",
+      "number": "1",
+      "name": "Salto backward tucked",
+      "value": "B",
+      "elementGroup": "III",
+      "tags": ["salto", "backward"],
+      "restrictions": []
+    },
+    {
+      "copId": "III.3",
+      "group": "III",
+      "number": "3",
+      "name": "Salto backward straight",
+      "value": "D",
+      "elementGroup": "III",
+      "tags": ["salto", "backward"],
+      "restrictions": []
+    },
+    {
+      "copId": "III.8",
+      "group": "III",
+      "number": "8",
+      "name": "Double salto backward tucked",
+      "value": "E",
+      "elementGroup": "III",
+      "tags": ["salto", "backward", "multi-salto"],
+      "restrictions": []
+    },
+    {
+      "copId": "III.12a",
+      "group": "III",
+      "number": "12",
+      "variant": "a",
+      "name": "Double salto backward tucked (variant a)",
+      "value": "E",
+      "elementGroup": "III",
+      "tags": ["salto", "backward", "multi-salto"],
+      "restrictions": []
+    },
+    {
+      "copId": "III.15",
+      "group": "III",
+      "number": "15",
+      "name": "Counter salto backward to salto forward",
+      "value": "F",
+      "elementGroup": "III",
+      "tags": ["salto", "backward", "counter-salto", "multi-salto"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.1",
+      "group": "IV",
+      "number": "1",
+      "name": "Salto with 1/1 turn tucked",
+      "value": "B",
+      "elementGroup": "IV",
+      "tags": ["salto", "turn"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.3",
+      "group": "IV",
+      "number": "3",
+      "name": "Salto with 2/1 turn tucked",
+      "value": "D",
+      "elementGroup": "IV",
+      "tags": ["salto", "turn"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.5",
+      "group": "IV",
+      "number": "5",
+      "name": "Salto with 3/1 turn tucked",
+      "value": "E",
+      "elementGroup": "IV",
+      "tags": ["salto", "turn"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.8",
+      "group": "IV",
+      "number": "8",
+      "name": "Double salto with 1/1 turn",
+      "value": "G",
+      "elementGroup": "IV",
+      "tags": ["salto", "turn", "multi-salto"],
+      "restrictions": []
+    },
+    {
+      "copId": "III.99",
+      "group": "III",
+      "number": "99",
+      "name": "Restricted test element",
+      "value": "D",
+      "elementGroup": "III",
+      "tags": ["salto"],
+      "restrictions": [{ "levels": ["child"], "reason": "Not permitted at child level" }]
+    }
+  ],
+  "cvForbiddenPairs": [
+    { "from": "III.15", "to": "II.1", "reason": "Counter salto connection forbidden" },
+    { "from": "II.40", "to": "II.1", "reason": "Turn connection forbidden" }
+  ]
+}

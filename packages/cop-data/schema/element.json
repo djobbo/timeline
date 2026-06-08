@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CopElement",
+  "type": "object",
+  "required": ["copId", "group", "number", "name", "value", "elementGroup", "tags", "restrictions"],
+  "properties": {
+    "copId": { "type": "string" },
+    "group": { "type": "string" },
+    "number": { "type": "string" },
+    "variant": { "type": "string" },
+    "name": { "type": "string" },
+    "value": { "enum": ["A", "B", "C", "D", "E", "F", "G", "H"] },
+    "elementGroup": { "type": "string" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "restrictions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["levels", "reason"],
+        "properties": {
+          "levels": { "type": "array", "items": { "type": "string" } },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

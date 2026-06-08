@@ -1,0 +1,87 @@
+{
+  "apparatus": "HB",
+  "cycle": "2025-2028",
+  "elements": [
+    {
+      "copId": "I.1",
+      "group": "I",
+      "number": "1",
+      "name": "Giant swing forward",
+      "value": "A",
+      "elementGroup": "I",
+      "tags": ["swing"],
+      "restrictions": []
+    },
+    {
+      "copId": "I.2",
+      "group": "I",
+      "number": "2",
+      "name": "Giant swing backward",
+      "value": "A",
+      "elementGroup": "I",
+      "tags": ["swing"],
+      "restrictions": []
+    },
+    {
+      "copId": "II.1",
+      "group": "II",
+      "number": "1",
+      "name": "Tkatchev",
+      "value": "D",
+      "elementGroup": "II",
+      "tags": ["flight"],
+      "restrictions": []
+    },
+    {
+      "copId": "II.2",
+      "group": "II",
+      "number": "2",
+      "name": "Kovacs",
+      "value": "E",
+      "elementGroup": "II",
+      "tags": ["flight"],
+      "restrictions": []
+    },
+    {
+      "copId": "III.1",
+      "group": "III",
+      "number": "1",
+      "name": "Near bar element",
+      "value": "B",
+      "elementGroup": "III",
+      "tags": [],
+      "restrictions": []
+    },
+    {
+      "copId": "III.2",
+      "group": "III",
+      "number": "2",
+      "name": "Twist element",
+      "value": "C",
+      "elementGroup": "III",
+      "tags": ["turn"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.1",
+      "group": "IV",
+      "number": "1",
+      "name": "Dismount tucked",
+      "value": "B",
+      "elementGroup": "IV",
+      "tags": ["dismount"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.2",
+      "group": "IV",
+      "number": "2",
+      "name": "Dismount double salto",
+      "value": "E",
+      "elementGroup": "IV",
+      "tags": ["dismount", "multi-salto"],
+      "restrictions": []
+    }
+  ],
+  "cvForbiddenPairs": []
+}

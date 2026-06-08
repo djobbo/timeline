@@ -1,0 +1,97 @@
+{
+  "apparatus": "PH",
+  "cycle": "2025-2028",
+  "elements": [
+    {
+      "copId": "I.1",
+      "group": "I",
+      "number": "1",
+      "name": "Scissor forward",
+      "value": "A",
+      "elementGroup": "I",
+      "tags": [],
+      "restrictions": []
+    },
+    {
+      "copId": "I.2",
+      "group": "I",
+      "number": "2",
+      "name": "Scissor backward",
+      "value": "A",
+      "elementGroup": "I",
+      "tags": [],
+      "restrictions": []
+    },
+    {
+      "copId": "II.1",
+      "group": "II",
+      "number": "1",
+      "name": "Circle forward",
+      "value": "A",
+      "elementGroup": "II",
+      "tags": ["circle"],
+      "restrictions": []
+    },
+    {
+      "copId": "II.3",
+      "group": "II",
+      "number": "3",
+      "name": "Spindle",
+      "value": "B",
+      "elementGroup": "II",
+      "tags": ["circle"],
+      "restrictions": []
+    },
+    {
+      "copId": "II.5",
+      "group": "II",
+      "number": "5",
+      "name": "Flair",
+      "value": "C",
+      "elementGroup": "II",
+      "tags": ["flair"],
+      "restrictions": []
+    },
+    {
+      "copId": "III.1",
+      "group": "III",
+      "number": "1",
+      "name": "Handstand",
+      "value": "B",
+      "elementGroup": "III",
+      "tags": [],
+      "restrictions": []
+    },
+    {
+      "copId": "III.3",
+      "group": "III",
+      "number": "3",
+      "name": "Travel",
+      "value": "C",
+      "elementGroup": "III",
+      "tags": ["travel"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.1",
+      "group": "IV",
+      "number": "1",
+      "name": "Dismount tucked",
+      "value": "B",
+      "elementGroup": "IV",
+      "tags": ["dismount"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.2",
+      "group": "IV",
+      "number": "2",
+      "name": "Dismount straight",
+      "value": "C",
+      "elementGroup": "IV",
+      "tags": ["dismount"],
+      "restrictions": []
+    }
+  ],
+  "cvForbiddenPairs": []
+}

@@ -1,0 +1,21 @@
+{
+  "name": "routine-editor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "check": "vp check",
+    "test": "vp test"
+  },
+  "dependencies": {
+    "effect": "catalog:",
+    "routine-core": "workspace:*",
+    "routine-lint": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vite-plus": "catalog:"
+  }
+}

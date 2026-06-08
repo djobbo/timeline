@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
-import { fn } from "../src/index.ts";
+import { makeElementRef, VALUE_POINTS } from "routine-core";
 
-test("fn", () => {
-  expect(fn()).toBe("Hello, tsdown!");
+test("re-exports routine-core", () => {
+  expect(makeElementRef("I", "1").copId).toBe("I.1");
+  expect(VALUE_POINTS.A).toBe(0.1);
 });

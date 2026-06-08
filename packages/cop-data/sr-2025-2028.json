@@ -1,0 +1,87 @@
+{
+  "apparatus": "SR",
+  "cycle": "2025-2028",
+  "elements": [
+    {
+      "copId": "I.1",
+      "group": "I",
+      "number": "1",
+      "name": "Swing forward",
+      "value": "A",
+      "elementGroup": "I",
+      "tags": ["swing"],
+      "restrictions": []
+    },
+    {
+      "copId": "I.2",
+      "group": "I",
+      "number": "2",
+      "name": "Swing backward",
+      "value": "A",
+      "elementGroup": "I",
+      "tags": ["swing"],
+      "restrictions": []
+    },
+    {
+      "copId": "II.1",
+      "group": "II",
+      "number": "1",
+      "name": "Support hold",
+      "value": "B",
+      "elementGroup": "II",
+      "tags": ["strength"],
+      "restrictions": []
+    },
+    {
+      "copId": "II.2",
+      "group": "II",
+      "number": "2",
+      "name": "Iron cross",
+      "value": "C",
+      "elementGroup": "II",
+      "tags": ["strength"],
+      "restrictions": []
+    },
+    {
+      "copId": "III.1",
+      "group": "III",
+      "number": "1",
+      "name": "Swing to L-sit",
+      "value": "B",
+      "elementGroup": "III",
+      "tags": ["swing-to-strength"],
+      "restrictions": []
+    },
+    {
+      "copId": "III.2",
+      "group": "III",
+      "number": "2",
+      "name": "Swing to handstand",
+      "value": "C",
+      "elementGroup": "III",
+      "tags": ["swing-to-strength"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.1",
+      "group": "IV",
+      "number": "1",
+      "name": "Dismount tucked",
+      "value": "B",
+      "elementGroup": "IV",
+      "tags": ["dismount"],
+      "restrictions": []
+    },
+    {
+      "copId": "IV.2",
+      "group": "IV",
+      "number": "2",
+      "name": "Dismount double salto",
+      "value": "E",
+      "elementGroup": "IV",
+      "tags": ["dismount", "multi-salto"],
+      "restrictions": []
+    }
+  ],
+  "cvForbiddenPairs": []
+}
