@@ -11,10 +11,12 @@
   },
   "dependencies": {
     "effect": "catalog:",
+    "foldkit": "^0.106.0",
     "routine-core": "workspace:*",
     "routine-lint": "workspace:*"
   },
   "devDependencies": {
+    "@foldkit/vite-plugin": "^0.8.0",
     "typescript": "^6.0.3",
     "vite-plus": "catalog:"
   }
