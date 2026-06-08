@@ -2,7 +2,7 @@ import type { Apparatus, CompetitionLevel, Diagnostic, LintReport } from "routin
 import { runLintString } from "routine-lint";
 
 const SYNTAX_HINTS: Record<Apparatus, string> = {
-  FX: "Elements: I.1, connections: II.1+III.3, floor segments: (NW→SW I.5, II.3)",
+  FX: "Elements: I.1, connections: II.1+III.3, floor segments: (NW→SW I.5), (→NE II.3)",
   PH: "Elements: I.1, connections: II.1+II.3, no floor segments",
   SR: "Elements: I.1, connections: II.1+III.1",
   PB: "Elements: I.1, connections: III.1+III.2",

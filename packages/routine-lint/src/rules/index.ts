@@ -1,7 +1,8 @@
 import { Effect } from "effect";
 import type { Diagnostic, LintContext } from "routine-core";
-import { diagnostic, walkRoutineNodes } from "routine-core";
+import { collectFloorSegments, diagnostic, resolveFloorSegments } from "routine-core";
 import { STRENGTH_EXEMPT } from "../CountingSelector.ts";
+import { floorSegmentContinuityRule, sameDiagonalLimitRule } from "./floorPath.ts";
 
 export interface Rule {
   readonly code: string;
@@ -116,18 +117,18 @@ export const lineSegmentRule: Rule = {
   code: "LINE_SEGMENT",
   check: (ctx) =>
     Effect.sync(() => {
-      const diagnostics: Diagnostic[] = [];
-      walkRoutineNodes(ctx.routine, (node) => {
-        if (node._tag === "LineSegment") {
-          diagnostics.push(
-            diagnostic("LINE_SEGMENT", "info", `Floor segment ${node.from}→${node.to}`, node.span, {
-              from: node.from,
-              to: node.to,
-            }),
-          );
-        }
-      });
-      return diagnostics;
+      if (ctx.options.apparatus !== "FX") return [];
+      const segments = collectFloorSegments(ctx.routine);
+      const { resolved } = resolveFloorSegments(segments);
+      return resolved.map((segment) =>
+        diagnostic(
+          "LINE_SEGMENT",
+          "info",
+          `Floor segment ${segment.from}→${segment.to}${segment.implicitFrom ? " (implicit start)" : ""}`,
+          segment.node.span,
+          { from: segment.from, to: segment.to, implicitFrom: segment.implicitFrom },
+        ),
+      );
     }),
 };
 
@@ -227,6 +228,8 @@ export const FX_RULES: readonly Rule[] = [
   partialRoutineRule,
   missingGroupRuleFX,
   dismountRule("I"),
+  floorSegmentContinuityRule,
+  sameDiagonalLimitRule,
   lineSegmentRule,
   multipleSaltoRule,
   strengthLimitRule,
@@ -239,6 +242,8 @@ export const FX_CORE_RULES: readonly Rule[] = [
   partialRoutineRule,
   missingGroupRuleFX,
   dismountRule("I"),
+  floorSegmentContinuityRule,
+  sameDiagonalLimitRule,
   lineSegmentRule,
 ];
 

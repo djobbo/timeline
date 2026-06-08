@@ -115,6 +115,33 @@ describe("E2E", () => {
   });
 });
 
+describe("Floor path", () => {
+  test("discontinuity when restarting from wrong corner", async () => {
+    const report = await runLintString("(NW→SW II.1), (NW→SW II.2)", fxOptions("senior"));
+    expect(report.diagnostics.some((d) => d.code === "FLOOR_SEGMENT_DISCONTINUITY")).toBe(true);
+  });
+
+  test("implicit start corner continues from previous end", async () => {
+    const report = await runLintString("(NW→SW II.1), (→NW II.2)", fxOptions("senior"));
+    expect(report.diagnostics.some((d) => d.code === "FLOOR_SEGMENT_DISCONTINUITY")).toBe(false);
+    expect(
+      report.diagnostics.some(
+        (d) => d.code === "LINE_SEGMENT" && d.message.includes("SW→NW (implicit start)"),
+      ),
+    ).toBe(true);
+  });
+
+  test("same diagonal three times in a row", async () => {
+    const report = await runLintString("(NW→SE II.1), (→NW II.2), (→SE II.3)", fxOptions("senior"));
+    expect(report.diagnostics.some((d) => d.code === "SAME_DIAGONAL_LIMIT")).toBe(true);
+  });
+
+  test("same diagonal twice in a row is allowed", async () => {
+    const report = await runLintString("(NW→SE II.1), (→NW II.2)", fxOptions("senior"));
+    expect(report.diagnostics.some((d) => d.code === "SAME_DIAGONAL_LIMIT")).toBe(false);
+  });
+});
+
 describe("Apparatus", () => {
   test("PH routine lints", async () => {
     const report = await runLintString("I.1, II.1, II.3, III.1, III.3, I.2, II.5, IV.2", {

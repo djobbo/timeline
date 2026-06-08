@@ -129,17 +129,29 @@ export class CodeOfPoints extends Context.Service<CodeOfPoints>()("routine-lint/
 }) {
   static readonly layerFX2025 = Layer.effect(this, this.make);
 
+  private static layerFromData(data: {
+    lookup: Map<string, CopElement>;
+    forbidden: readonly CvForbiddenPair[];
+  }): Layer.Layer<CodeOfPoints> {
+    return Layer.succeed(this, {
+      resolveRoutine: (routine, options) =>
+        Effect.sync(() => resolveElementRoutine(routine, data.lookup, options)),
+      lookup: (copId: string) => Effect.sync(() => lookupOption(data.lookup.get(copId))),
+      cvForbiddenPairs: () => data.forbidden,
+    });
+  }
+
   static layerForApparatus(apparatus: Apparatus): Layer.Layer<CodeOfPoints> {
     const data = apparatusData[apparatus];
     if (!data) {
       throw new Error(`No cop-data for apparatus: ${apparatus}`);
     }
     const lookup = buildLookup(data);
-    return makeCodeOfPointsLayer({ lookup, forbidden: data.cvForbiddenPairs ?? [] });
+    return this.layerFromData({ lookup, forbidden: data.cvForbiddenPairs ?? [] });
   }
 
   static get layerStub(): Layer.Layer<CodeOfPoints> {
-    return makeCodeOfPointsLayer({
+    return this.layerFromData({
       lookup: new Map(STUB_ELEMENTS.map((el) => [el.copId, el])),
       forbidden: [],
     });
@@ -161,17 +173,6 @@ export class CodeOfPoints extends Context.Service<CodeOfPoints>()("routine-lint/
     return CodeOfPoints.layerForApparatus("HB");
   }
 }
-
-export const makeCodeOfPointsLayer = (data: {
-  lookup: Map<string, CopElement>;
-  forbidden: readonly CvForbiddenPair[];
-}): Layer.Layer<CodeOfPoints> =>
-  Layer.succeed(CodeOfPoints, {
-    resolveRoutine: (routine, options) =>
-      Effect.sync(() => resolveElementRoutine(routine, data.lookup, options)),
-    lookup: (copId: string) => Effect.sync(() => lookupOption(data.lookup.get(copId))),
-    cvForbiddenPairs: () => data.forbidden,
-  });
 
 export class VaultCodeOfPoints extends Context.Service<VaultCodeOfPoints>()(
   "routine-lint/VaultCodeOfPoints",

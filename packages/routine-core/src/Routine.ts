@@ -22,8 +22,9 @@ export const ConnectionNode = Schema.TaggedStruct("Connection", {
 export type ConnectionNode = Schema.Schema.Type<typeof ConnectionNode>;
 
 export const LineSegmentNode = Schema.TaggedStruct("LineSegment", {
-  from: Corner,
+  from: Schema.optional(Corner),
   to: Corner,
+  fromImplicit: Schema.optional(Schema.Literal(true)),
   elements: Schema.Array(Schema.Union([ElementNode, ConnectionNode])),
   span: Schema.optional(SourceSpanSchema),
 });
@@ -56,16 +57,16 @@ export const makeConnection = (
 });
 
 export const makeLineSegment = (
-  from: Corner,
   to: Corner,
   elements: readonly (ElementNode | ConnectionNode)[],
-  span?: SourceSpan,
+  options?: { from?: Corner; fromImplicit?: boolean; span?: SourceSpan },
 ): LineSegmentNode => ({
   _tag: "LineSegment",
-  from,
   to,
   elements: [...elements],
-  ...(span !== undefined ? { span } : {}),
+  ...(options?.from !== undefined ? { from: options.from } : {}),
+  ...(options?.fromImplicit ? { fromImplicit: true as const } : {}),
+  ...(options?.span !== undefined ? { span: options.span } : {}),
 });
 
 export const makeRoutine = (

@@ -2,6 +2,7 @@ export * from "./ElementValue.ts";
 export * from "./SourceSpan.ts";
 export * from "./ElementRef.ts";
 export * from "./Routine.ts";
+export * from "./FloorPath.ts";
 export * from "./LintOptions.ts";
 export * from "./Diagnostic.ts";
 export * from "./ResolvedElement.ts";

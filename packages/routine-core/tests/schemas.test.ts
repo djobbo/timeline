@@ -40,12 +40,16 @@ describe("Routine", () => {
   test("flatten order: Sequence → LineSegment → Connection", () => {
     const routine = makeRoutine([
       makeElement(makeElementRef("I", "19")),
-      makeLineSegment("NW", "SW", [
-        makeConnection([
-          makeElement(makeElementRef("II", "1")),
-          makeElement(makeElementRef("III", "3")),
-        ]),
-      ]),
+      makeLineSegment(
+        "SW",
+        [
+          makeConnection([
+            makeElement(makeElementRef("II", "1")),
+            makeElement(makeElementRef("III", "3")),
+          ]),
+        ],
+        { from: "NW" },
+      ),
       makeElement(makeElementRef("I", "61")),
     ]);
     const flat = flattenElements(routine);

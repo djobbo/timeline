@@ -109,11 +109,21 @@ const parseLineSegmentContent = (
 
 const parseLineSegment = (stream: TokenStream, mode: ParserMode): LineSegmentNode => {
   const open = stream.expect("OpenParen", "Expected '('", mode);
-  const fromToken = stream.expect("Corner", "Expected corner", mode);
-  if (fromToken.type !== "Corner" || typeof fromToken.value !== "string") {
-    throw new ParseError({ message: "Expected corner", span: fromToken.span });
+  let from: Corner | undefined;
+  let fromImplicit = false;
+
+  if (stream.at("Arrow")) {
+    fromImplicit = true;
+    stream.advance();
+  } else {
+    const fromToken = stream.expect("Corner", "Expected corner", mode);
+    if (fromToken.type !== "Corner" || typeof fromToken.value !== "string") {
+      throw new ParseError({ message: "Expected corner", span: fromToken.span });
+    }
+    from = fromToken.value as Corner;
+    stream.expect("Arrow", "Expected arrow", mode);
   }
-  stream.expect("Arrow", "Expected arrow", mode);
+
   const toToken = stream.expect("Corner", "Expected corner", mode);
   if (toToken.type !== "Corner" || typeof toToken.value !== "string") {
     throw new ParseError({ message: "Expected corner", span: toToken.span });
@@ -130,7 +140,11 @@ const parseLineSegment = (stream: TokenStream, mode: ParserMode): LineSegmentNod
   }
 
   stream.expect("CloseParen", "Expected ')'", mode);
-  return makeLineSegment(fromToken.value as Corner, toToken.value as Corner, elements, open.span);
+  return makeLineSegment(toToken.value as Corner, elements, {
+    ...(from !== undefined ? { from } : {}),
+    ...(fromImplicit ? { fromImplicit: true } : {}),
+    span: open.span,
+  });
 };
 
 const parseItem = (
@@ -206,7 +220,11 @@ export const encodeRoutine = (routine: Routine): string => {
         return node.elements.map((el) => el.ref.copId).join("+");
       case "LineSegment": {
         const inner = node.elements.map(encodeNode).join(", ");
-        return `(${node.from}→${node.to} ${inner})`;
+        const path =
+          node.fromImplicit === true || node.from === undefined
+            ? `→${node.to}`
+            : `${node.from}→${node.to}`;
+        return `(${path} ${inner})`;
       }
     }
   };

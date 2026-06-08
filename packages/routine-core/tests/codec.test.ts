@@ -61,6 +61,17 @@ describe("Lexer + Parser", () => {
     expect(parseSource(encoded).nodes[0]?._tag).toBe("LineSegment");
   });
 
+  test("implicit start corner (→TO)", () => {
+    const routine = parseSource("(NW→SW II.1), (→NW II.2)");
+    const segment = routine.nodes[1];
+    expect(segment?._tag).toBe("LineSegment");
+    if (segment?._tag === "LineSegment") {
+      expect(segment.from).toBeUndefined();
+      expect(segment.fromImplicit).toBe(true);
+      expect(segment.to).toBe("NW");
+    }
+  });
+
   test("encode deterministic output", () => {
     const routine = makeRoutine([
       makeConnection([
