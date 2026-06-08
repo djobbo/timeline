@@ -36,5 +36,8 @@
     "bumpp": "^11.1.0",
     "typescript": "^6.0.3",
     "vite-plus": "catalog:"
+  },
+  "dependencies": {
+    "effect": "catalog:"
   }
 }
