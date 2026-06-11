@@ -15,6 +15,7 @@ catalog:
   tailwindcss: ^4.3.0
   "@tailwindcss/vite": ^4.3.0
   uuid: ^14.0.0
+  happy-dom: ^20.10.2
 overrides:
   vite: "catalog:"
   vitest: "catalog:"

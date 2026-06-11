@@ -7,6 +7,9 @@ export default defineConfig({
   optimizeDeps: {
     entries: ["src/entry.ts"],
   },
+  test: {
+    environment: "happy-dom",
+  },
   lint: {
     options: { typeAware: true, typeCheck: true },
   },

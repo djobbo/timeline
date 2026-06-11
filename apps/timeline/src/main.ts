@@ -5,19 +5,46 @@ import { m } from "foldkit/message";
 import { evo } from "foldkit/struct";
 import { html, type Html } from "foldkit/html";
 import { v4 as uuidv4 } from "uuid";
+import {
+  DRAG_CLIP_WIDTH,
+  DRAG_HOLD_MS,
+  DRAG_MOVEMENT_THRESHOLD_PX,
+  DROP_PLACEHOLDER_ID,
+  LEFT_MOUSE_BUTTON,
+  PAN_INERTIA_FRAME_MS,
+  PAN_INERTIA_FRICTION,
+  PAN_INERTIA_MIN_VELOCITY,
+  TIMELINE_CLIP_SHAKE_PHASE_STEP_MS,
+  TIMELINE_UNITS_PER_SECOND,
+  clampTimelineScrollLeft,
+  clipLayoutStyle,
+  clipPreviewUrl,
+  dragClipLayoutX as dragClipLayoutXForRoot,
+  dragSourceIndex,
+  dragTrackContentWidth as dragTrackContentWidthForRoot,
+  dragTrackLayoutIndexes,
+  formatTimelineTimeLabel,
+  ghostPositionStyle as ghostPositionStyleForRoot,
+  initialTimelinePanSession,
+  isDragModeActive as isDragModeActiveTag,
+  measureTimelinePanX as measureTimelinePanXPure,
+  normalClipLayoutX,
+  normalTrackContentWidth,
+  makeClip,
+  packClipsFromZero,
+  resizeClipAtPointer,
+  timeToLayoutX,
+  timelineContentWidth,
+  timelineExtentUnits,
+  timelineLayerClass,
+  timelinePanPointerDown as timelinePanPointerDownPure,
+  timelineScaleSeconds,
+  timelineScrollLeftForStartAtCenter,
+  updateTimelinePanSessionPointer,
+  type Clip,
+} from "./logic.ts";
 
-const DRAG_HOLD_MS = 100;
-const DRAG_MOVEMENT_THRESHOLD_PX = 5;
-const PAN_INERTIA_FRICTION = 0.92;
-const PAN_INERTIA_MIN_VELOCITY = 0.02;
-const PAN_INERTIA_FRAME_MS = 16;
-const PAN_VELOCITY_SAMPLE_MAX_MS = 50;
-const TIMELINE_CLIP_SHAKE_PHASE_STEP_MS = 45;
-const DRAG_CLIP_WIDTH_REM = 3.5;
-const DRAG_CLIP_WIDTH = `${DRAG_CLIP_WIDTH_REM}rem`;
-const LEFT_MOUSE_BUTTON = 0;
 const TIMELINE_CLIPS_CONTAINER_ID = "timeline-clips";
-const DROP_PLACEHOLDER_ID = "drop-placeholder";
 
 const PendingClipPress = S.Struct({
   itemId: S.String,
@@ -28,8 +55,6 @@ const PendingClipPress = S.Struct({
   clientX: S.Number,
   clientY: S.Number,
 });
-
-const GHOST_GRAB_RATIO_X = 0.5;
 
 const DragGhostAnchor = S.Struct({
   anchorTop: S.Number,
@@ -44,44 +69,6 @@ const TimelinePanSession = S.Struct({
   lastTimestamp: S.Number,
   velocityPxPerMs: S.Number,
 });
-type TimelinePanSession = typeof TimelinePanSession.Type;
-
-const initialTimelinePanSession = (
-  clientX: number,
-  scrollLeft: number,
-  timestamp: number,
-  didMove = false,
-): TimelinePanSession => ({
-  anchorClientX: clientX,
-  anchorScrollLeft: scrollLeft,
-  didMove,
-  lastClientX: clientX,
-  lastTimestamp: timestamp,
-  velocityPxPerMs: 0,
-});
-
-const updateTimelinePanSessionPointer = (
-  session: TimelinePanSession,
-  clientX: number,
-  timestamp: number,
-): TimelinePanSession => {
-  const elapsedMs = Math.min(
-    Math.max(timestamp - session.lastTimestamp, 1),
-    PAN_VELOCITY_SAMPLE_MAX_MS,
-  );
-
-  return {
-    ...session,
-    lastClientX: clientX,
-    lastTimestamp: timestamp,
-    velocityPxPerMs: (clientX - session.lastClientX) / elapsedMs,
-  };
-};
-
-const TIMELINE_CLIP_GAP_PX = 4;
-const TIMELINE_CLIP_PADDING_X_PX = 16;
-const TIMELINE_UNITS_PER_SECOND = 100;
-const MIN_CLIP_DURATION = 40;
 
 const ClipResizeEdge = S.Literals(["Left", "Right"]);
 
@@ -95,194 +82,21 @@ const ClipResizeSession = S.Struct({
   anchorScrollLeft: S.Number,
 });
 
-const packClipsFromZero = (clips: readonly Clip[]): Clip[] => {
-  let startTime = 0;
-  return clips.map((clip) => {
-    const packed = { ...clip, startTime };
-    startTime += clip.duration;
-    return packed;
-  });
-};
+const rootFontSizePx = (): number =>
+  parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-const normalizeFirstClipStartTime = (
-  clips: readonly Clip[],
-): { clips: Clip[]; timeShift: number } => {
-  if (clips.length === 0) {
-    return { clips: [], timeShift: 0 };
-  }
+const dragClipLayoutX = (index: number): number => dragClipLayoutXForRoot(index, rootFontSizePx());
 
-  const timeShift = clips[0]!.startTime;
-  if (timeShift === 0) {
-    return { clips: clips.map((clip) => ({ ...clip })), timeShift: 0 };
-  }
-
-  return {
-    clips: clips.map((clip) => ({ ...clip, startTime: clip.startTime - timeShift })),
-    timeShift,
-  };
-};
-
-const prefixDuration = (clips: readonly Clip[], index: number): number =>
-  clips.slice(0, index).reduce((sum, clip) => sum + clip.duration, 0);
-
-const repackClipsForward = (clips: readonly Clip[], fromIndex: number): Clip[] => {
-  const nextClips = clips.map((clip) => ({ ...clip }));
-  for (let index = fromIndex + 1; index < nextClips.length; index++) {
-    const previousClip = nextClips[index - 1]!;
-    nextClips[index] = {
-      ...nextClips[index]!,
-      startTime: previousClip.startTime + previousClip.duration,
-    };
-  }
-  return nextClips;
-};
-
-const repackClipsBackward = (clips: readonly Clip[], fromIndex: number): Clip[] => {
-  const nextClips = clips.map((clip) => ({ ...clip }));
-  for (let index = fromIndex - 1; index >= 0; index--) {
-    const nextClip = nextClips[index + 1]!;
-    nextClips[index] = {
-      ...nextClips[index]!,
-      startTime: nextClip.startTime - nextClips[index]!.duration,
-    };
-  }
-  return nextClips;
-};
-
-const resizeClipAtPointer = (
-  clips: readonly Clip[],
-  session: typeof ClipResizeSession.Type,
-  clientX: number,
-  zoom: number,
-): { clips: readonly Clip[]; timeShift: number } => {
-  const deltaTime = (clientX - session.anchorClientX) / zoom;
-  const anchorDuration = session.anchorEndTime - session.anchorStartTime;
-
-  if (session.edge === "Right") {
-    const duration = Math.max(MIN_CLIP_DURATION, anchorDuration + deltaTime);
-    const nextClips = clips.map((clip) =>
-      clip.id === session.clipId ? { ...clip, duration } : clip,
-    );
-    return normalizeFirstClipStartTime(repackClipsForward(nextClips, session.clipIndex));
-  }
-
-  const minStartTime = prefixDuration(clips, session.clipIndex);
-  const maxStartTime = session.anchorEndTime - MIN_CLIP_DURATION;
-  const startTime = Math.min(
-    Math.max(session.anchorStartTime + deltaTime, minStartTime),
-    maxStartTime,
-  );
-  const duration = session.anchorEndTime - startTime;
-
-  const nextClips = clips.map((clip) =>
-    clip.id === session.clipId ? { ...clip, startTime, duration } : clip,
-  );
-  return normalizeFirstClipStartTime(
-    repackClipsForward(repackClipsBackward(nextClips, session.clipIndex), session.clipIndex),
-  );
-};
-
-const timeToLayoutX = (timeUnits: number, zoom: number): number =>
-  TIMELINE_CLIP_PADDING_X_PX + timeUnits * zoom;
-
-const timelineExtentUnits = (clips: readonly Clip[]): number => {
-  if (clips.length === 0) {
-    return TIMELINE_UNITS_PER_SECOND * 5;
-  }
-
-  return clips.reduce((maxEnd, clip) => Math.max(maxEnd, clip.startTime + clip.duration), 0);
-};
-
-const timelineScaleWidth = (clips: readonly Clip[], zoom: number): number =>
-  timeToLayoutX(timelineExtentUnits(clips), zoom) + TIMELINE_CLIP_PADDING_X_PX;
-
-const timelineScaleSeconds = (extentUnits: number): readonly number[] => {
-  const totalSeconds = Math.ceil(extentUnits / TIMELINE_UNITS_PER_SECOND);
-  const seconds: number[] = [];
-  for (let second = 0; second <= totalSeconds; second++) {
-    seconds.push(second);
-  }
-  return seconds;
-};
-
-const formatTimelineTimeLabel = (seconds: number): string => `${seconds}s`;
-
-const timelinePanPointerDown = (
-  button: number,
-  clientX: number,
-  timestamp: number,
-): Option.Option<Message> =>
-  button === LEFT_MOUSE_BUTTON
-    ? Option.some(StartedTimelinePan({ clientX, timestamp }))
-    : Option.none();
-
-const normalClipLayoutX = (clips: readonly Clip[], index: number, zoom: number): number => {
-  const clip = clips[index]!;
-  return TIMELINE_CLIP_PADDING_X_PX + clip.startTime * zoom + index * TIMELINE_CLIP_GAP_PX;
-};
-
-const normalTrackContentWidth = (clips: readonly Clip[], zoom: number): number => {
-  if (clips.length === 0) {
-    return TIMELINE_CLIP_PADDING_X_PX * 2;
-  }
-  let maxEnd = TIMELINE_CLIP_PADDING_X_PX;
-  for (let index = 0; index < clips.length; index++) {
-    const clip = clips[index]!;
-    maxEnd = Math.max(maxEnd, normalClipLayoutX(clips, index, zoom) + clip.duration * zoom);
-  }
-  return maxEnd + TIMELINE_CLIP_PADDING_X_PX;
-};
-
-const timelineContentWidth = (clips: readonly Clip[], zoom: number): number =>
-  Math.max(normalTrackContentWidth(clips, zoom), timelineScaleWidth(clips, zoom));
-
-const dragClipLayoutX = (index: number): number => {
-  const { width } = dragClipSizePx();
-  return TIMELINE_CLIP_PADDING_X_PX + index * (width + TIMELINE_CLIP_GAP_PX);
-};
-
-const dragTrackContentWidth = (itemCount: number): number => {
-  if (itemCount === 0) {
-    return TIMELINE_CLIP_PADDING_X_PX * 2;
-  }
-  const { width } = dragClipSizePx();
-  return (
-    TIMELINE_CLIP_PADDING_X_PX * 2 + itemCount * width + (itemCount - 1) * TIMELINE_CLIP_GAP_PX
-  );
-};
-
-const clipLayoutStyle = (layoutX: number): Record<string, string> => ({
-  transform: `translateX(${layoutX}px)`,
-});
-
-const dragClipSizePx = (): { width: number; height: number } => {
-  const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return {
-    width: rootFontSize * DRAG_CLIP_WIDTH_REM,
-    height: rootFontSize * DRAG_CLIP_WIDTH_REM,
-  };
-};
+const dragTrackContentWidth = (itemCount: number): number =>
+  dragTrackContentWidthForRoot(itemCount, rootFontSizePx());
 
 const isDragModeActive = (dragAndDrop: Ui.DragAndDrop.Model): boolean =>
-  dragAndDrop.dragState._tag !== "Idle";
-
-const timelineLayerClass = (active: boolean): string => {
-  const stateClass = active ? "timeline-layer-active" : "timeline-layer-inactive";
-  return `timeline-layer ${stateClass} absolute inset-0 overflow-hidden`;
-};
+  isDragModeActiveTag(dragAndDrop.dragState._tag);
 
 const findDraggedClip = (model: Model, draggedId: string): Option.Option<Clip> =>
   pipe(
     model.clips,
     Array.findFirst(({ id }) => id === draggedId),
-  );
-
-const dragSourceIndex = (dragAndDrop: Ui.DragAndDrop.Model): number =>
-  M.value(dragAndDrop.dragState).pipe(
-    M.tag("Pending", (pending) => pending.index),
-    M.tag("Dragging", (dragging) => dragging.sourceIndex),
-    M.tag("KeyboardDragging", (keyboardDragging) => keyboardDragging.sourceIndex),
-    M.orElse(() => 0),
   );
 
 type DragPreviewContext = { draggedId: string; sourceIndex: number };
@@ -292,7 +106,7 @@ const maybeDragPreviewContext = (model: Model): Option.Option<DragPreviewContext
     Ui.DragAndDrop.maybeDraggedItemId(model.clipsDragAndDrop),
     Option.map((draggedId) => ({
       draggedId,
-      sourceIndex: dragSourceIndex(model.clipsDragAndDrop),
+      sourceIndex: dragSourceIndex(model.clipsDragAndDrop.dragState),
     })),
     Option.orElse(() =>
       pipe(
@@ -305,24 +119,6 @@ const maybeDragPreviewContext = (model: Model): Option.Option<DragPreviewContext
     ),
   );
 
-const syncScrollToDragLayer = (): void => {
-  const viewport = document.querySelector(".timeline-viewport");
-  const dragLayer = document.querySelector('[data-timeline-layer="drag"]');
-  if (viewport instanceof HTMLElement && dragLayer instanceof HTMLElement) {
-    dragLayer.scrollLeft = viewport.scrollLeft;
-  }
-};
-
-const timelineEndLayoutX = (clips: readonly Clip[], zoom: number): number => {
-  if (clips.length === 0) {
-    return timeToLayoutX(TIMELINE_UNITS_PER_SECOND * 5, zoom);
-  }
-
-  const lastIndex = clips.length - 1;
-  const lastClip = clips[lastIndex]!;
-  return normalClipLayoutX(clips, lastIndex, zoom) + lastClip.duration * zoom;
-};
-
 const measureTimelineViewportWidth = (): number => {
   const viewport = document.querySelector(".timeline-viewport");
   if (!(viewport instanceof HTMLElement)) {
@@ -331,34 +127,16 @@ const measureTimelineViewportWidth = (): number => {
   return viewport.clientWidth;
 };
 
-const timelineScrollBounds = (
-  clips: readonly Clip[],
-  zoom: number,
-): { minScrollLeft: number; maxScrollLeft: number } => {
-  const viewportCenter = measureTimelineViewportWidth() / 2;
-  const startX = timeToLayoutX(0, zoom);
-  const endX = timelineEndLayoutX(clips, zoom);
-
-  return {
-    minScrollLeft: startX - viewportCenter,
-    maxScrollLeft: endX - viewportCenter,
-  };
-};
-
-const clampTimelineScrollLeft = (
+const clampTimelineScrollLeftInViewport = (
   scrollLeft: number,
   clips: readonly Clip[],
   zoom: number,
-): number => {
-  const { minScrollLeft, maxScrollLeft } = timelineScrollBounds(clips, zoom);
-  return Math.min(Math.max(minScrollLeft, scrollLeft), maxScrollLeft);
-};
+): number => clampTimelineScrollLeft(scrollLeft, clips, zoom, measureTimelineViewportWidth());
 
-const timelineScrollLeftForStartAtCenter = (clips: readonly Clip[], zoom: number): number => {
-  const startX = timeToLayoutX(0, zoom);
-  const viewportCenter = measureTimelineViewportWidth() / 2;
-  return clampTimelineScrollLeft(startX - viewportCenter, clips, zoom);
-};
+const timelineScrollLeftForStartAtCenterInViewport = (
+  clips: readonly Clip[],
+  zoom: number,
+): number => timelineScrollLeftForStartAtCenter(clips, zoom, measureTimelineViewportWidth());
 
 const readTimelinePanX = (): number => {
   const track = document.querySelector('[data-timeline-layer="drag"] .timeline-clips-track');
@@ -400,24 +178,20 @@ const measureClipHorizontalEdges = (
 };
 
 const measureTimelinePanX = (clientX: number): number => {
-  syncScrollToDragLayer();
   const placeholder = findDropPlaceholder();
-  if (!placeholder) {
-    return readTimelinePanX();
-  }
-  const { width } = dragClipSizePx();
-  const grabPointViewportX = placeholder.getBoundingClientRect().left + GHOST_GRAB_RATIO_X * width;
-  return readTimelinePanX() + (clientX - grabPointViewportX);
+  return measureTimelinePanXPure(
+    clientX,
+    readTimelinePanX(),
+    placeholder ? Option.some(placeholder.getBoundingClientRect().left) : Option.none(),
+    rootFontSizePx(),
+  );
 };
 
 const PreviewImage = S.Struct({
   url: S.String,
 });
 
-const clipPreviewUrl = (id: string): string =>
-  `https://picsum.photos/seed/${encodeURIComponent(id)}/1080/1080`;
-
-const Clip = S.Struct({
+const ClipSchema = S.Struct({
   id: S.String,
   duration: S.Number,
   startTime: S.Number,
@@ -425,12 +199,12 @@ const Clip = S.Struct({
   hovered: S.optionalKey(S.Boolean),
   previewImage: PreviewImage,
 });
-export type Clip = typeof Clip.Type;
+export type { Clip };
 
 export const Model = S.Struct({
   time: S.Number,
   zoom: S.Number,
-  clips: S.Array(Clip),
+  clips: S.Array(ClipSchema),
   clipsDragAndDrop: Ui.DragAndDrop.Model,
   dragHoldVersion: S.Number,
   maybePendingClipPress: S.Option(PendingClipPress),
@@ -511,6 +285,32 @@ const Message = S.Union([
 ]);
 export type Message = typeof Message.Type;
 
+const timelinePanPointerDown = (
+  button: number,
+  clientX: number,
+  timestamp: number,
+): Option.Option<Message> =>
+  timelinePanPointerDownPure(button, StartedTimelinePan, clientX, timestamp);
+
+export {
+  AddClip,
+  DeselectAllClips,
+  DragAndDropClip,
+  ElapsedDragHold,
+  EndedTimelinePan,
+  MovedClipResize,
+  MovedDuringClipPress,
+  MovedTimelinePan,
+  PressedClip,
+  ReleasedClip,
+  RemoveClip,
+  SelectClip,
+  SetTimelineScrollLeft,
+  StartedClipResize,
+  StartedTimelinePan,
+  TickTimelinePanInertia,
+};
+
 const ActivateDragAfterHold = Command.define(
   "ActivateDragAfterHold",
   {
@@ -545,7 +345,7 @@ const PrecomputeTimelinePan = Command.define(
 const CenterTimelineAtZero = Command.define(
   "CenterTimelineAtZero",
   {
-    clips: S.Array(Clip),
+    clips: S.Array(ClipSchema),
     zoom: S.Number,
   },
   SetTimelineScrollLeft,
@@ -553,7 +353,7 @@ const CenterTimelineAtZero = Command.define(
   Effect.gen(function* () {
     yield* afterPaint;
     return SetTimelineScrollLeft({
-      scrollLeft: timelineScrollLeftForStartAtCenter(clips, zoom),
+      scrollLeft: timelineScrollLeftForStartAtCenterInViewport(clips, zoom),
     });
   }),
 );
@@ -668,7 +468,7 @@ export const update = (
               return [model, []];
             }
 
-            const nextScrollLeft = clampTimelineScrollLeft(
+            const nextScrollLeft = clampTimelineScrollLeftInViewport(
               model.timelineScrollLeft - (clientX - press.clientX),
               model.clips,
               model.zoom,
@@ -771,7 +571,7 @@ export const update = (
             const didMove =
               session.didMove ||
               Math.abs(clientX - session.anchorClientX) > DRAG_MOVEMENT_THRESHOLD_PX;
-            const nextScrollLeft = clampTimelineScrollLeft(
+            const nextScrollLeft = clampTimelineScrollLeftInViewport(
               session.anchorScrollLeft - (clientX - session.anchorClientX),
               model.clips,
               model.zoom,
@@ -812,7 +612,7 @@ export const update = (
         }
 
         const unconstrainedScroll = model.timelineScrollLeft - velocity * PAN_INERTIA_FRAME_MS;
-        const nextScrollLeft = clampTimelineScrollLeft(
+        const nextScrollLeft = clampTimelineScrollLeftInViewport(
           unconstrainedScroll,
           model.clips,
           model.zoom,
@@ -831,7 +631,8 @@ export const update = (
       },
       SetTimelineScrollLeft: ({ scrollLeft }) => [
         evo(model, {
-          timelineScrollLeft: () => clampTimelineScrollLeft(scrollLeft, model.clips, model.zoom),
+          timelineScrollLeft: () =>
+            clampTimelineScrollLeftInViewport(scrollLeft, model.clips, model.zoom),
         }),
         [],
       ],
@@ -886,7 +687,7 @@ export const update = (
               clientX,
               model.zoom,
             );
-            const nextScrollLeft = clampTimelineScrollLeft(
+            const nextScrollLeft = clampTimelineScrollLeftInViewport(
               session.anchorScrollLeft - timeShift * model.zoom,
               nextClips,
               model.zoom,
@@ -1121,17 +922,8 @@ const init: Runtime.ProgramInit<Model, Message> = () => {
   ];
 };
 
-const ghostPositionStyle = (clientX: number, anchorTop: number): Record<string, string> => {
-  const { width } = dragClipSizePx();
-  return {
-    position: "fixed",
-    top: "0",
-    left: "0",
-    transform: `translate3d(${clientX - width / 2}px, ${anchorTop}px, 0)`,
-    "pointer-events": "none",
-    "z-index": "9999",
-  };
-};
+const ghostPositionStyle = (clientX: number, anchorTop: number): Record<string, string> =>
+  ghostPositionStyleForRoot(clientX, anchorTop, rootFontSizePx());
 
 export const ghostStyle = (model: Model): Option.Option<Record<string, string>> => {
   const { dragState } = model.clipsDragAndDrop;
@@ -1364,24 +1156,6 @@ const dropPlaceholder = (layoutX: number): Html => {
   );
 };
 
-const dragTrackLayoutIndexes = (
-  visibleClips: readonly Clip[],
-  targetIndex: number,
-): ReadonlyMap<string, number> => {
-  type DragTrackItem = { id: string };
-
-  const visualItems: ReadonlyArray<DragTrackItem> = pipe(
-    visibleClips.map((clip) => ({ id: clip.id })),
-    Array.insertAt(targetIndex, { id: DROP_PLACEHOLDER_ID }),
-    Option.getOrElse(() => [
-      ...visibleClips.map((clip) => ({ id: clip.id })),
-      { id: DROP_PLACEHOLDER_ID },
-    ]),
-  );
-
-  return new Map(visualItems.map((item, index) => [item.id, index] as const));
-};
-
 const dragTimelineClipElements = (model: Model): ReadonlyArray<Html> =>
   Option.match(maybeDragPreviewContext(model), {
     onNone: () => [],
@@ -1394,7 +1168,10 @@ const dragTimelineClipElements = (model: Model): ReadonlyArray<Html> =>
         onSome: ({ index }) => Math.min(index, visibleClips.length),
       });
 
-      const layoutIndexById = dragTrackLayoutIndexes(visibleClips, targetIndex);
+      const layoutIndexById = dragTrackLayoutIndexes(
+        visibleClips.map((clip) => clip.id),
+        targetIndex,
+      );
 
       return [
         ...visibleClips.map((clip) =>
@@ -1568,16 +1345,44 @@ const view = (model: Model) => {
   };
 };
 
-const program = Runtime.makeProgram({
-  Model,
-  init,
-  update,
-  view,
-  container: document.getElementById("root"),
-  devTools: {
-    Message,
-  },
-  subscriptions,
-});
+export const createTestModel = (overrides: Partial<Model> = {}): Model => {
+  const zoom = 1;
+  const clips = packClipsFromZero([makeClip("1", 250), makeClip("2", 200)]);
 
-Runtime.run(program);
+  return {
+    time: 0,
+    zoom,
+    clips,
+    clipsDragAndDrop: Ui.DragAndDrop.init({
+      id: "clips-drag-and-drop",
+      orientation: "Horizontal",
+    }),
+    dragHoldVersion: 0,
+    maybePendingClipPress: Option.none(),
+    maybeDragGhostAnchor: Option.none(),
+    timelinePanX: 0,
+    timelineScrollLeft: 0,
+    maybeTimelinePan: Option.none(),
+    timelinePanInertiaVelocity: 0,
+    suppressClickForClipId: Option.none(),
+    suppressNextClipClick: false,
+    maybeClipResize: Option.none(),
+    ...overrides,
+  };
+};
+
+if (process.env.VITEST !== "true") {
+  Runtime.run(
+    Runtime.makeProgram({
+      Model,
+      init,
+      update,
+      view,
+      container: document.getElementById("root"),
+      devTools: {
+        Message,
+      },
+      subscriptions,
+    }),
+  );
+}

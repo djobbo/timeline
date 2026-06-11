@@ -11,6 +11,7 @@ export default defineConfig({
   fmt: {},
   test: {
     include: ["packages/**/tests/**/*.test.ts", "apps/**/tests/**/*.test.ts"],
+    environment: "happy-dom",
   },
   resolve: {
     dedupe: ["effect", "routine-core", "cop-data", "routine-lint", "routine-cli", "utils"],
