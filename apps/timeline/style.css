@@ -72,9 +72,75 @@ body {
   overflow: hidden;
 }
 
+.timeline-viewport {
+  width: 100%;
+}
+
+.timeline-scale {
+  position: relative;
+  height: 1.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.timeline-scale-track {
+  position: relative;
+  height: 100%;
+}
+
+.timeline-scale-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--border);
+  padding-left: 0.25rem;
+}
+
+.timeline-scale-label {
+  display: inline-block;
+  font-size: 0.75rem;
+  line-height: 1.75rem;
+  color: var(--muted);
+  user-select: none;
+}
+
 .timeline-clip-layout {
   position: absolute;
   top: 0;
+}
+
+.timeline-clip-resize-handle {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  width: 0.5rem;
+  height: 100%;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.timeline-clip-resize-handle-left {
+  left: 0;
+  transform: translateX(-50%);
+}
+
+.timeline-clip-resize-handle-right {
+  right: 0;
+  transform: translateX(50%);
+}
+
+.timeline-clip-resize-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0.25rem 0.125rem;
+  border-radius: 9999px;
+  background: rgb(96 165 250 / 0.9);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.timeline-clip-selected .timeline-clip-resize-handle::after {
+  opacity: 1;
 }
 
 [data-timeline-layer="drag"] .timeline-clip-layout {

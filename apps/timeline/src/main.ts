@@ -1,6 +1,6 @@
 import { Command, Runtime, Subscription, Ui } from "foldkit";
 import { afterPaint } from "foldkit/render";
-import { Array, Effect, Match as M, Option, Schema as S, pipe } from "effect";
+import { Array, Effect, Match as M, Option, Schema as S, Stream, pipe } from "effect";
 import { m } from "foldkit/message";
 import { evo } from "foldkit/struct";
 import { html, type Html } from "foldkit/html";
@@ -32,6 +32,131 @@ const DragGhostAnchor = S.Struct({
 
 const TIMELINE_CLIP_GAP_PX = 4;
 const TIMELINE_CLIP_PADDING_X_PX = 16;
+const TIMELINE_UNITS_PER_SECOND = 100;
+const MIN_CLIP_DURATION = 40;
+
+const ClipResizeEdge = S.Literals(["Left", "Right"]);
+
+const ClipResizeSession = S.Struct({
+  clipId: S.String,
+  clipIndex: S.Number,
+  edge: ClipResizeEdge,
+  anchorStartTime: S.Number,
+  anchorEndTime: S.Number,
+  anchorClientX: S.Number,
+});
+
+const packClipsFromZero = (clips: readonly Clip[]): Clip[] => {
+  let startTime = 0;
+  return clips.map((clip) => {
+    const packed = { ...clip, startTime };
+    startTime += clip.duration;
+    return packed;
+  });
+};
+
+const prefixDuration = (clips: readonly Clip[], index: number): number =>
+  clips.slice(0, index).reduce((sum, clip) => sum + clip.duration, 0);
+
+const repackClipsForward = (clips: readonly Clip[], fromIndex: number): Clip[] => {
+  const nextClips = clips.map((clip) => ({ ...clip }));
+  for (let index = fromIndex + 1; index < nextClips.length; index++) {
+    const previousClip = nextClips[index - 1]!;
+    nextClips[index] = {
+      ...nextClips[index]!,
+      startTime: previousClip.startTime + previousClip.duration,
+    };
+  }
+  return nextClips;
+};
+
+const repackClipsBackward = (clips: readonly Clip[], fromIndex: number): Clip[] => {
+  const nextClips = clips.map((clip) => ({ ...clip }));
+  for (let index = fromIndex - 1; index >= 0; index--) {
+    const nextClip = nextClips[index + 1]!;
+    nextClips[index] = {
+      ...nextClips[index]!,
+      startTime: nextClip.startTime - nextClips[index]!.duration,
+    };
+  }
+  return nextClips;
+};
+
+const resizeClipAtPointer = (
+  clips: readonly Clip[],
+  session: typeof ClipResizeSession.Type,
+  clientX: number,
+  zoom: number,
+): readonly Clip[] => {
+  const deltaTime = (clientX - session.anchorClientX) / zoom;
+  const anchorDuration = session.anchorEndTime - session.anchorStartTime;
+
+  if (session.edge === "Right") {
+    const duration = Math.max(MIN_CLIP_DURATION, anchorDuration + deltaTime);
+    const nextClips = clips.map((clip) =>
+      clip.id === session.clipId ? { ...clip, duration } : clip,
+    );
+    return repackClipsForward(nextClips, session.clipIndex);
+  }
+
+  const minStartTime = prefixDuration(clips, session.clipIndex);
+  const maxStartTime = session.anchorEndTime - MIN_CLIP_DURATION;
+  const startTime = Math.min(
+    Math.max(session.anchorStartTime + deltaTime, minStartTime),
+    maxStartTime,
+  );
+  const duration = session.anchorEndTime - startTime;
+
+  const nextClips = clips.map((clip) =>
+    clip.id === session.clipId ? { ...clip, startTime, duration } : clip,
+  );
+  return repackClipsForward(repackClipsBackward(nextClips, session.clipIndex), session.clipIndex);
+};
+
+const timeToLayoutX = (timeUnits: number, zoom: number): number =>
+  TIMELINE_CLIP_PADDING_X_PX + timeUnits * zoom;
+
+const timelineExtentUnits = (clips: readonly Clip[]): number => {
+  if (clips.length === 0) {
+    return TIMELINE_UNITS_PER_SECOND * 5;
+  }
+
+  return clips.reduce((maxEnd, clip) => Math.max(maxEnd, clip.startTime + clip.duration), 0);
+};
+
+const timelineScaleWidth = (clips: readonly Clip[], zoom: number): number =>
+  timeToLayoutX(timelineExtentUnits(clips), zoom) + TIMELINE_CLIP_PADDING_X_PX;
+
+const timelineScaleSeconds = (extentUnits: number): readonly number[] => {
+  const totalSeconds = Math.ceil(extentUnits / TIMELINE_UNITS_PER_SECOND);
+  const seconds: number[] = [];
+  for (let second = 0; second <= totalSeconds; second++) {
+    seconds.push(second);
+  }
+  return seconds;
+};
+
+const formatTimelineTimeLabel = (seconds: number): string => `${seconds}s`;
+
+const normalClipLayoutX = (clips: readonly Clip[], index: number, zoom: number): number => {
+  const clip = clips[index]!;
+  return TIMELINE_CLIP_PADDING_X_PX + clip.startTime * zoom + index * TIMELINE_CLIP_GAP_PX;
+};
+
+const normalTrackContentWidth = (clips: readonly Clip[], zoom: number): number => {
+  if (clips.length === 0) {
+    return TIMELINE_CLIP_PADDING_X_PX * 2;
+  }
+  let maxEnd = TIMELINE_CLIP_PADDING_X_PX;
+  for (let index = 0; index < clips.length; index++) {
+    const clip = clips[index]!;
+    maxEnd = Math.max(maxEnd, normalClipLayoutX(clips, index, zoom) + clip.duration * zoom);
+  }
+  return maxEnd + TIMELINE_CLIP_PADDING_X_PX;
+};
+
+const timelineContentWidth = (clips: readonly Clip[], zoom: number): number =>
+  Math.max(normalTrackContentWidth(clips, zoom), timelineScaleWidth(clips, zoom));
 
 const dragClipLayoutX = (index: number): number => {
   const { width } = dragClipSizePx();
@@ -46,22 +171,6 @@ const dragTrackContentWidth = (itemCount: number): number => {
   return (
     TIMELINE_CLIP_PADDING_X_PX * 2 + itemCount * width + (itemCount - 1) * TIMELINE_CLIP_GAP_PX
   );
-};
-
-const normalClipLayoutX = (clips: readonly Clip[], index: number, zoom: number): number => {
-  let x = TIMELINE_CLIP_PADDING_X_PX;
-  for (let i = 0; i < index; i++) {
-    x += clips[i]!.duration * zoom + TIMELINE_CLIP_GAP_PX;
-  }
-  return x;
-};
-
-const normalTrackContentWidth = (clips: readonly Clip[], zoom: number): number => {
-  if (clips.length === 0) {
-    return TIMELINE_CLIP_PADDING_X_PX * 2;
-  }
-  const clipsWidth = clips.reduce((sum, clip) => sum + clip.duration * zoom, 0);
-  return TIMELINE_CLIP_PADDING_X_PX * 2 + clipsWidth + (clips.length - 1) * TIMELINE_CLIP_GAP_PX;
 };
 
 const clipLayoutStyle = (layoutX: number): Record<string, string> => ({
@@ -79,11 +188,9 @@ const dragClipSizePx = (): { width: number; height: number } => {
 const isDragModeActive = (dragAndDrop: Ui.DragAndDrop.Model): boolean =>
   dragAndDrop.dragState._tag !== "Idle";
 
-const timelineLayerClass = (active: boolean, layer: "normal" | "drag"): string => {
+const timelineLayerClass = (active: boolean): string => {
   const stateClass = active ? "timeline-layer-active" : "timeline-layer-inactive";
-  const overflowClass =
-    active && layer === "normal" ? "overflow-x-auto overflow-y-hidden" : "overflow-hidden";
-  return `timeline-layer ${stateClass} absolute inset-0 ${overflowClass}`;
+  return `timeline-layer ${stateClass} absolute inset-0 overflow-hidden`;
 };
 
 const findDraggedClip = (model: Model, draggedId: string): Option.Option<Clip> =>
@@ -154,6 +261,19 @@ const measureGhostAnchorTop = (itemId: string): number => {
   return element instanceof HTMLElement ? element.getBoundingClientRect().top : 0;
 };
 
+const measureClipHorizontalEdges = (
+  clipId: string,
+): Option.Option<{ left: number; right: number }> => {
+  const element = document
+    .querySelector('[data-timeline-layer="normal"]')
+    ?.querySelector(`[data-draggable-id="${clipId}"]`);
+  if (!(element instanceof HTMLElement)) {
+    return Option.none();
+  }
+  const rect = element.getBoundingClientRect();
+  return Option.some({ left: rect.left, right: rect.right });
+};
+
 const measureTimelinePanX = (clientX: number): number => {
   syncScrollToDragLayer();
   const placeholder = findDropPlaceholder();
@@ -170,11 +290,12 @@ const PreviewImage = S.Struct({
 });
 
 const clipPreviewUrl = (id: string): string =>
-  `https://picsum.photos/seed/${encodeURIComponent(id)}/128/128`;
+  `https://picsum.photos/seed/${encodeURIComponent(id)}/1080/1080`;
 
 const Clip = S.Struct({
   id: S.String,
   duration: S.Number,
+  startTime: S.Number,
   selected: S.optionalKey(S.Boolean),
   hovered: S.optionalKey(S.Boolean),
   previewImage: PreviewImage,
@@ -191,6 +312,7 @@ export const Model = S.Struct({
   maybeDragGhostAnchor: S.Option(DragGhostAnchor),
   timelinePanX: S.Number,
   suppressClickForClipId: S.Option(S.String),
+  maybeClipResize: S.Option(ClipResizeSession),
 });
 export type Model = typeof Model.Type;
 
@@ -219,6 +341,13 @@ const DragAndDropClip = m("DragAndDropClip", {
   message: Ui.DragAndDrop.Message,
 });
 const TimelinePanAdjusted = m("TimelinePanAdjusted", { panX: S.Number });
+const StartedClipResize = m("StartedClipResize", {
+  clipId: S.String,
+  edge: ClipResizeEdge,
+});
+const MovedClipResize = m("MovedClipResize", { clientX: S.Number });
+const EndedClipResize = m("EndedClipResize");
+const CancelledClipResize = m("CancelledClipResize");
 const Message = S.Union([
   SetTime,
   AddClip,
@@ -230,6 +359,10 @@ const Message = S.Union([
   ElapsedDragHold,
   DragAndDropClip,
   TimelinePanAdjusted,
+  StartedClipResize,
+  MovedClipResize,
+  EndedClipResize,
+  CancelledClipResize,
 ]);
 export type Message = typeof Message.Type;
 
@@ -274,21 +407,25 @@ export const update = (
       SetTime: ({ time }) => [evo(model, { time: () => time }), []],
       AddClip: ({ id, duration }) => [
         evo(model, {
-          clips: (clips) => [
-            ...clips,
-            {
-              id,
-              duration,
-              selected: false,
-              hovered: false,
-              previewImage: { url: clipPreviewUrl(id) },
-            },
-          ],
+          clips: (clips) =>
+            packClipsFromZero([
+              ...clips,
+              {
+                id,
+                duration,
+                startTime: 0,
+                selected: false,
+                hovered: false,
+                previewImage: { url: clipPreviewUrl(id) },
+              },
+            ]),
         }),
         [],
       ],
       RemoveClip: ({ id }) => [
-        evo(model, { clips: (clips) => clips.filter((clip) => clip.id !== id) }),
+        evo(model, {
+          clips: (clips) => packClipsFromZero(clips.filter((clip) => clip.id !== id)),
+        }),
         [],
       ],
       SelectClip: ({ id }) => {
@@ -326,7 +463,7 @@ export const update = (
         ];
       },
       PressedClip: (press) => {
-        if (isDragModeActive(model.clipsDragAndDrop)) {
+        if (isDragModeActive(model.clipsDragAndDrop) || Option.isSome(model.maybeClipResize)) {
           return [model, []];
         }
 
@@ -394,6 +531,52 @@ export const update = (
         });
       },
       TimelinePanAdjusted: ({ panX }) => [evo(model, { timelinePanX: () => panX }), []],
+      StartedClipResize: ({ clipId, edge }) => {
+        if (isDragModeActive(model.clipsDragAndDrop) || Option.isSome(model.maybeClipResize)) {
+          return [model, []];
+        }
+
+        const index = model.clips.findIndex((clip) => clip.id === clipId);
+        if (index === -1) {
+          return [model, []];
+        }
+
+        const clip = model.clips[index]!;
+        if (!clip.selected) {
+          return [model, []];
+        }
+
+        const anchorStartTime = clip.startTime;
+        const anchorEndTime = clip.startTime + clip.duration;
+
+        return Option.match(measureClipHorizontalEdges(clipId), {
+          onNone: () => [model, []],
+          onSome: (edges) => {
+            const session = {
+              clipId,
+              clipIndex: index,
+              edge,
+              anchorStartTime,
+              anchorEndTime,
+              anchorClientX: edge === "Left" ? edges.left : edges.right,
+            };
+
+            return [evo(model, { maybeClipResize: () => Option.some(session) }), []];
+          },
+        });
+      },
+      MovedClipResize: ({ clientX }) =>
+        Option.match(model.maybeClipResize, {
+          onNone: () => [model, []],
+          onSome: (session) => [
+            evo(model, {
+              clips: (clips) => resizeClipAtPointer(clips, session, clientX, model.zoom),
+            }),
+            [],
+          ],
+        }),
+      EndedClipResize: () => [evo(model, { maybeClipResize: () => Option.none() }), []],
+      CancelledClipResize: () => [evo(model, { maybeClipResize: () => Option.none() }), []],
       DragAndDropClip: ({ message: dragMessage }) => {
         const [nextDragAndDrop, dragCommands, maybeOutMessage] = Ui.DragAndDrop.update(
           model.clipsDragAndDrop,
@@ -409,6 +592,7 @@ export const update = (
             suppressClickForClipId: () => Option.none(),
             maybeDragGhostAnchor: () => Option.none(),
             timelinePanX: () => 0,
+            maybeClipResize: () => Option.none(),
           });
 
         return Option.match(maybeOutMessage, {
@@ -428,7 +612,7 @@ export const update = (
                         const newClips = [...clips];
                         newClips.splice(fromIndex, 1);
                         newClips.splice(toIndex, 0, clip);
-                        return newClips;
+                        return packClipsFromZero(newClips);
                       },
                       clipsDragAndDrop: () => nextDragAndDrop,
                     }),
@@ -456,24 +640,68 @@ const clipsragAndDropSubscriptions = Subscription.lift({
   toParentMessage: (message) => DragAndDropClip({ message }),
 });
 
-const subscriptions = Subscription.aggregate<Model, Message>()(clipsragAndDropSubscriptions);
+const clipResizeSubscriptions = Subscription.make<Model, Message>()((entry) => ({
+  resizePointer: entry(
+    { isResizing: S.Boolean },
+    {
+      modelToDependencies: (model) => ({
+        isResizing: Option.isSome(model.maybeClipResize),
+      }),
+      dependenciesToStream: ({ isResizing }) =>
+        Stream.when(
+          Stream.merge(
+            Stream.fromEventListener<PointerEvent>(document, "pointermove").pipe(
+              Stream.map((event) => MovedClipResize({ clientX: event.clientX })),
+            ),
+            Stream.fromEventListener<PointerEvent>(document, "pointerup").pipe(
+              Stream.map(() => EndedClipResize()),
+            ),
+          ),
+          Effect.sync(() => isResizing),
+        ),
+    },
+  ),
+  resizeEscape: entry(
+    { isResizing: S.Boolean },
+    {
+      modelToDependencies: (model) => ({
+        isResizing: Option.isSome(model.maybeClipResize),
+      }),
+      dependenciesToStream: ({ isResizing }) =>
+        Stream.when(
+          Stream.fromEventListener<KeyboardEvent>(document, "keydown").pipe(
+            Stream.filter((event) => event.key === "Escape"),
+            Stream.map(() => CancelledClipResize()),
+          ),
+          Effect.sync(() => isResizing),
+        ),
+    },
+  ),
+}));
+
+const subscriptions = Subscription.aggregate<Model, Message>()(
+  clipsragAndDropSubscriptions,
+  clipResizeSubscriptions,
+);
 
 const init: Runtime.ProgramInit<Model, Message> = () => [
   {
     time: 0,
     zoom: 1,
-    clips: [
+    clips: packClipsFromZero([
       {
         id: "1",
         duration: 250,
+        startTime: 0,
         previewImage: { url: clipPreviewUrl("1") },
       },
       {
         id: "2",
         duration: 200,
+        startTime: 0,
         previewImage: { url: clipPreviewUrl("2") },
       },
-    ],
+    ]),
     clipsDragAndDrop: Ui.DragAndDrop.init({
       id: "clips-drag-and-drop",
       orientation: "Horizontal",
@@ -483,6 +711,7 @@ const init: Runtime.ProgramInit<Model, Message> = () => [
     maybeDragGhostAnchor: Option.none(),
     timelinePanX: 0,
     suppressClickForClipId: Option.none(),
+    maybeClipResize: Option.none(),
   },
   [],
 ];
@@ -528,6 +757,23 @@ const ClipPreviewImage = (clip: Clip): Html => {
   ]);
 };
 
+const clipResizeHandle = (clipId: string, edge: "Left" | "Right"): Html => {
+  const h = html<Message>();
+
+  return h.div(
+    [
+      h.Class(`timeline-clip-resize-handle timeline-clip-resize-handle-${edge.toLowerCase()}`),
+      h.AriaHidden(true),
+      h.OnPointerDown((_pointerType, button) =>
+        button === LEFT_MOUSE_BUTTON
+          ? Option.some(StartedClipResize({ clipId, edge }))
+          : Option.none(),
+      ),
+    ],
+    [],
+  );
+};
+
 const GhostClip = (model: Model): Html => {
   const h = html<Message>();
 
@@ -569,9 +815,17 @@ const NormalTimelineClip = (model: Model, index: number, clip: Clip, layoutX: nu
   );
   const holdClasses = isHolding ? " ring-2 ring-blue-400 scale-[0.98]" : "";
 
+  const showResizeHandles =
+    clip.selected === true &&
+    !isDragModeActive(model.clipsDragAndDrop) &&
+    Option.isNone(model.maybeClipResize);
+
   return h.keyed("li")(
     clip.id,
-    [h.Class("timeline-clip-layout"), h.Style(clipLayoutStyle(layoutX))],
+    [
+      h.Class(`timeline-clip-layout relative${clip.selected ? " timeline-clip-selected" : ""}`),
+      h.Style(clipLayoutStyle(layoutX)),
+    ],
     [
       h.button(
         [
@@ -625,6 +879,9 @@ const NormalTimelineClip = (model: Model, index: number, clip: Clip, layoutX: nu
         ],
         [ClipPreviewImage(clip)],
       ),
+      ...(showResizeHandles
+        ? [clipResizeHandle(clip.id, "Left"), clipResizeHandle(clip.id, "Right")]
+        : []),
     ],
   );
 };
@@ -739,13 +996,39 @@ const dragTimelineClipElements = (model: Model): ReadonlyArray<Html> =>
     },
   });
 
+const TimeScale = (model: Model): Html => {
+  const h = html<Message>();
+  const extentUnits = timelineExtentUnits(model.clips);
+  const seconds = timelineScaleSeconds(extentUnits);
+
+  return h.div(
+    [h.Class("timeline-scale")],
+    [
+      h.div(
+        [h.Class("timeline-scale-track")],
+        seconds.map((second) =>
+          h.div(
+            [
+              h.Class("timeline-scale-tick"),
+              h.Style({
+                left: `${timeToLayoutX(second * TIMELINE_UNITS_PER_SECOND, model.zoom)}px`,
+              }),
+            ],
+            [h.span([h.Class("timeline-scale-label")], [formatTimelineTimeLabel(second)])],
+          ),
+        ),
+      ),
+    ],
+  );
+};
+
 const NormalTimeline = (model: Model): Html => {
   const h = html<Message>();
   const layoutIndexById = new Map(model.clips.map((clip, index) => [clip.id, index] as const));
 
   return h.ul(
     [
-      h.Class("timeline-clips-track relative h-16 px-4"),
+      h.Class("timeline-clips-track relative h-16"),
       h.Style({ minWidth: `${normalTrackContentWidth(model.clips, model.zoom)}px` }),
     ],
     [...model.clips]
@@ -772,7 +1055,7 @@ const DragTimeline = (model: Model): Html => {
       h.ul(
         [
           ...Ui.DragAndDrop.droppable<Message>(TIMELINE_CLIPS_CONTAINER_ID, "TimelineClips"),
-          h.Class("timeline-clips-track relative h-16 px-4"),
+          h.Class("timeline-clips-track relative h-16"),
           h.Style(dragTimelineTrackStyle(model, clipElements.length)),
         ],
         clipElements,
@@ -785,26 +1068,33 @@ const DragTimeline = (model: Model): Html => {
 const Timeline = (model: Model): Html => {
   const h = html<Message>();
   const dragActive = isDragModeActive(model.clipsDragAndDrop);
+  const contentWidth = timelineContentWidth(model.clips, model.zoom);
 
   return h.div(
-    [h.Class("w-full overflow-hidden bg-gray-800 min-h-16")],
+    [h.Class("timeline-viewport overflow-x-auto overflow-y-hidden bg-gray-800")],
     [
       h.div(
-        [h.Class("relative min-h-16 overflow-hidden")],
+        [h.Class("timeline-viewport-content"), h.Style({ minWidth: `${contentWidth}px` })],
         [
+          TimeScale(model),
           h.div(
+            [h.Class("relative min-h-16 overflow-hidden")],
             [
-              h.Class(timelineLayerClass(!dragActive, "normal")),
-              h.DataAttribute("timeline-layer", "normal"),
+              h.div(
+                [
+                  h.Class(timelineLayerClass(!dragActive)),
+                  h.DataAttribute("timeline-layer", "normal"),
+                ],
+                [NormalTimeline(model)],
+              ),
+              h.div(
+                [
+                  h.Class(timelineLayerClass(dragActive)),
+                  h.DataAttribute("timeline-layer", "drag"),
+                ],
+                [DragTimeline(model)],
+              ),
             ],
-            [NormalTimeline(model)],
-          ),
-          h.div(
-            [
-              h.Class(timelineLayerClass(dragActive, "drag")),
-              h.DataAttribute("timeline-layer", "drag"),
-            ],
-            [DragTimeline(model)],
           ),
         ],
       ),
