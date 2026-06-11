@@ -13,8 +13,7 @@
     "@tailwindcss/vite": "catalog:",
     "effect": "catalog:",
     "foldkit": "^0.106.0",
-    "tailwindcss": "catalog:",
-    "uuid": "catalog:"
+    "tailwindcss": "catalog:"
   },
   "devDependencies": {
     "@foldkit/vite-plugin": "^0.8.0",

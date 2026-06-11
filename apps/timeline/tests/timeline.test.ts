@@ -38,17 +38,17 @@ import {
   timelineScrollLeftForStartAtCenter,
 } from "../src/logic.ts";
 import {
-  AddClip,
-  DeselectAllClips,
+  ClickedTimelineBackground as DeselectAllClips,
+  ClickedClip as SelectClip,
+  ClickedRemoveClip as RemoveClip,
   ElapsedDragHold,
   EndedTimelinePan,
+  GeneratedClipId,
   MovedClipResize,
   MovedDuringClipPress,
   MovedTimelinePan,
   PressedClip,
   ReleasedClip,
-  RemoveClip,
-  SelectClip,
   StartedTimelinePan,
   TickTimelinePanInertia,
   createTestModel,
@@ -562,7 +562,7 @@ describe("timeline logic", () => {
       Story.story(
         update,
         Story.with(createTestModel()),
-        Story.message(AddClip({ id: "3", duration: 120 })),
+        Story.message(GeneratedClipId({ id: "3", duration: 120 })),
         Story.model((model) => {
           expect(model.clips).toHaveLength(3);
           expect(model.clips[2]?.startTime).toBe(450);
