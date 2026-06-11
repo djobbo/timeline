@@ -24,3 +24,73 @@ body {
   color: var(--text);
   min-height: 100vh;
 }
+
+@keyframes timeline-clip-shake {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  25% {
+    transform: rotate(-2deg);
+  }
+
+  75% {
+    transform: rotate(2deg);
+  }
+}
+
+.timeline-layer {
+  transition: opacity 250ms ease;
+}
+
+.timeline-layer-active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.timeline-layer-inactive {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.timeline-clip-shake {
+  animation: timeline-clip-shake 0.35s ease-in-out infinite;
+}
+
+.timeline-clip-preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+
+.timeline-clips-track {
+  position: relative;
+  overflow: hidden;
+}
+
+.timeline-clip-layout {
+  position: absolute;
+  top: 0;
+}
+
+[data-timeline-layer="drag"] .timeline-clip-layout {
+  transition: transform 200ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timeline-layer {
+    transition: none;
+  }
+
+  [data-timeline-layer="drag"] .timeline-clip-layout {
+    transition: none;
+  }
+
+  .timeline-clip-shake {
+    animation: none;
+  }
+}

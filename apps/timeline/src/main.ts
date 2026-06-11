@@ -1,5 +1,5 @@
 import { Command, Runtime, Subscription, Ui } from "foldkit";
-import { afterCommit } from "foldkit/render";
+import { afterPaint } from "foldkit/render";
 import { Array, Effect, Match as M, Option, Schema as S, pipe } from "effect";
 import { m } from "foldkit/message";
 import { evo } from "foldkit/struct";
@@ -7,7 +7,7 @@ import { html, type Html } from "foldkit/html";
 import { v4 as uuidv4 } from "uuid";
 
 const DRAG_HOLD_MS = 100;
-const DRAG_CLIP_WIDTH_REM = 4;
+const DRAG_CLIP_WIDTH_REM = 3.5;
 const DRAG_CLIP_WIDTH = `${DRAG_CLIP_WIDTH_REM}rem`;
 const LEFT_MOUSE_BUTTON = 0;
 const TIMELINE_CLIPS_CONTAINER_ID = "timeline-clips";
@@ -23,11 +23,49 @@ const PendingClipPress = S.Struct({
   clientY: S.Number,
 });
 
+const GHOST_GRAB_RATIO_X = 0.5;
+
 const DragGhostAnchor = S.Struct({
-  clientX: S.Number,
-  clientY: S.Number,
-  offsetRatioX: S.Number,
-  offsetRatioY: S.Number,
+  anchorTop: S.Number,
+  anchorClientX: S.Number,
+});
+
+const TIMELINE_CLIP_GAP_PX = 4;
+const TIMELINE_CLIP_PADDING_X_PX = 16;
+
+const dragClipLayoutX = (index: number): number => {
+  const { width } = dragClipSizePx();
+  return TIMELINE_CLIP_PADDING_X_PX + index * (width + TIMELINE_CLIP_GAP_PX);
+};
+
+const dragTrackContentWidth = (itemCount: number): number => {
+  if (itemCount === 0) {
+    return TIMELINE_CLIP_PADDING_X_PX * 2;
+  }
+  const { width } = dragClipSizePx();
+  return (
+    TIMELINE_CLIP_PADDING_X_PX * 2 + itemCount * width + (itemCount - 1) * TIMELINE_CLIP_GAP_PX
+  );
+};
+
+const normalClipLayoutX = (clips: readonly Clip[], index: number, zoom: number): number => {
+  let x = TIMELINE_CLIP_PADDING_X_PX;
+  for (let i = 0; i < index; i++) {
+    x += clips[i]!.duration * zoom + TIMELINE_CLIP_GAP_PX;
+  }
+  return x;
+};
+
+const normalTrackContentWidth = (clips: readonly Clip[], zoom: number): number => {
+  if (clips.length === 0) {
+    return TIMELINE_CLIP_PADDING_X_PX * 2;
+  }
+  const clipsWidth = clips.reduce((sum, clip) => sum + clip.duration * zoom, 0);
+  return TIMELINE_CLIP_PADDING_X_PX * 2 + clipsWidth + (clips.length - 1) * TIMELINE_CLIP_GAP_PX;
+};
+
+const clipLayoutStyle = (layoutX: number): Record<string, string> => ({
+  transform: `translateX(${layoutX}px)`,
 });
 
 const dragClipSizePx = (): { width: number; height: number } => {
@@ -41,8 +79,12 @@ const dragClipSizePx = (): { width: number; height: number } => {
 const isDragModeActive = (dragAndDrop: Ui.DragAndDrop.Model): boolean =>
   dragAndDrop.dragState._tag !== "Idle";
 
-const clipWidth = (model: Model, clip: Clip): string =>
-  isDragModeActive(model.clipsDragAndDrop) ? DRAG_CLIP_WIDTH : `${clip.duration * model.zoom}px`;
+const timelineLayerClass = (active: boolean, layer: "normal" | "drag"): string => {
+  const stateClass = active ? "timeline-layer-active" : "timeline-layer-inactive";
+  const overflowClass =
+    active && layer === "normal" ? "overflow-x-auto overflow-y-hidden" : "overflow-hidden";
+  return `timeline-layer ${stateClass} absolute inset-0 ${overflowClass}`;
+};
 
 const findDraggedClip = (model: Model, draggedId: string): Option.Option<Clip> =>
   pipe(
@@ -58,11 +100,84 @@ const dragSourceIndex = (dragAndDrop: Ui.DragAndDrop.Model): number =>
     M.orElse(() => 0),
   );
 
+type DragPreviewContext = { draggedId: string; sourceIndex: number };
+
+const maybeDragPreviewContext = (model: Model): Option.Option<DragPreviewContext> =>
+  pipe(
+    Ui.DragAndDrop.maybeDraggedItemId(model.clipsDragAndDrop),
+    Option.map((draggedId) => ({
+      draggedId,
+      sourceIndex: dragSourceIndex(model.clipsDragAndDrop),
+    })),
+    Option.orElse(() =>
+      pipe(
+        model.maybePendingClipPress,
+        Option.map((press) => ({
+          draggedId: press.itemId,
+          sourceIndex: press.index,
+        })),
+      ),
+    ),
+  );
+
+const syncScrollToDragLayer = (): void => {
+  const normalLayer = document.querySelector('[data-timeline-layer="normal"]');
+  const dragLayer = document.querySelector('[data-timeline-layer="drag"]');
+  if (normalLayer instanceof HTMLElement && dragLayer instanceof HTMLElement) {
+    dragLayer.scrollLeft = normalLayer.scrollLeft;
+  }
+};
+
+const readTimelinePanX = (): number => {
+  const track = document.querySelector('[data-timeline-layer="drag"] .timeline-clips-track');
+  if (!(track instanceof HTMLElement)) {
+    return 0;
+  }
+  const transform = getComputedStyle(track).transform;
+  if (transform === "none") {
+    return 0;
+  }
+  return new DOMMatrix(transform).m41;
+};
+
+const findDropPlaceholder = (): HTMLElement | null => {
+  const element = document
+    .querySelector('[data-timeline-layer="drag"]')
+    ?.querySelector(`[data-drop-placeholder-id="${DROP_PLACEHOLDER_ID}"]`);
+  return element instanceof HTMLElement ? element : null;
+};
+
+const measureGhostAnchorTop = (itemId: string): number => {
+  const element = document
+    .querySelector('[data-timeline-layer="normal"]')
+    ?.querySelector(`[data-draggable-id="${itemId}"]`);
+  return element instanceof HTMLElement ? element.getBoundingClientRect().top : 0;
+};
+
+const measureTimelinePanX = (clientX: number): number => {
+  syncScrollToDragLayer();
+  const placeholder = findDropPlaceholder();
+  if (!placeholder) {
+    return readTimelinePanX();
+  }
+  const { width } = dragClipSizePx();
+  const grabPointViewportX = placeholder.getBoundingClientRect().left + GHOST_GRAB_RATIO_X * width;
+  return readTimelinePanX() + (clientX - grabPointViewportX);
+};
+
+const PreviewImage = S.Struct({
+  url: S.String,
+});
+
+const clipPreviewUrl = (id: string): string =>
+  `https://picsum.photos/seed/${encodeURIComponent(id)}/128/128`;
+
 const Clip = S.Struct({
   id: S.String,
   duration: S.Number,
   selected: S.optionalKey(S.Boolean),
   hovered: S.optionalKey(S.Boolean),
+  previewImage: PreviewImage,
 });
 export type Clip = typeof Clip.Type;
 
@@ -97,9 +212,8 @@ const ReleasedClip = m("ReleasedClip");
 const ElapsedDragHold = m("ElapsedDragHold", {
   version: S.Number,
   clientX: S.Number,
-  clientY: S.Number,
-  offsetRatioX: S.Number,
-  offsetRatioY: S.Number,
+  panX: S.Number,
+  ghostAnchorTop: S.Number,
 });
 const DragAndDropClip = m("DragAndDropClip", {
   message: Ui.DragAndDrop.Message,
@@ -125,57 +239,30 @@ const ActivateDragAfterHold = Command.define(
     version: S.Number,
     itemId: S.String,
     clientX: S.Number,
-    clientY: S.Number,
   },
   ElapsedDragHold,
-)(({ version, itemId, clientX, clientY }) =>
+)(({ version, itemId, clientX }) =>
   Effect.gen(function* () {
     yield* Effect.sleep(DRAG_HOLD_MS);
-    const { offsetRatioX, offsetRatioY } = yield* Effect.sync(() => {
-      const element = document.querySelector(`[data-draggable-id="${itemId}"]`);
-      if (!(element instanceof HTMLElement)) {
-        return { offsetRatioX: 0, offsetRatioY: 0 };
-      }
-      const rect = element.getBoundingClientRect();
-      return {
-        offsetRatioX: rect.width > 0 ? (clientX - rect.left) / rect.width : 0,
-        offsetRatioY: rect.height > 0 ? (clientY - rect.top) / rect.height : 0,
-      };
-    });
-    return ElapsedDragHold({ version, clientX, clientY, offsetRatioX, offsetRatioY });
+    yield* afterPaint;
+    const ghostAnchorTop = yield* Effect.sync(() => measureGhostAnchorTop(itemId));
+    const panX = yield* Effect.sync(() => measureTimelinePanX(clientX));
+    return ElapsedDragHold({ version, clientX, panX, ghostAnchorTop });
   }),
 );
 
-const AdjustTimelinePan = Command.define(
-  "AdjustTimelinePan",
+const PrecomputeTimelinePan = Command.define(
+  "PrecomputeTimelinePan",
   {
     clientX: S.Number,
-    offsetRatioX: S.Number,
-    currentPanX: S.Number,
   },
   TimelinePanAdjusted,
-)(({ clientX, offsetRatioX, currentPanX }) =>
+)(({ clientX }) =>
   Effect.gen(function* () {
-    yield* afterCommit;
-    return yield* Effect.sync(() => {
-      const placeholder = document.querySelector(
-        `[data-drop-placeholder-id="${DROP_PLACEHOLDER_ID}"]`,
-      );
-      if (!(placeholder instanceof HTMLElement)) {
-        return TimelinePanAdjusted({ panX: currentPanX });
-      }
-      const { width } = dragClipSizePx();
-      const grabPointViewportX = placeholder.getBoundingClientRect().left + offsetRatioX * width;
-      return TimelinePanAdjusted({ panX: currentPanX + (clientX - grabPointViewportX) });
-    });
+    yield* afterPaint;
+    return yield* Effect.sync(() => TimelinePanAdjusted({ panX: measureTimelinePanX(clientX) }));
   }),
 );
-
-const adjustTimelinePanCommand = (
-  clientX: number,
-  offsetRatioX: number,
-  currentPanX: number,
-): Command.Command<Message> => AdjustTimelinePan({ clientX, offsetRatioX, currentPanX });
 
 export const update = (
   model: Model,
@@ -187,7 +274,16 @@ export const update = (
       SetTime: ({ time }) => [evo(model, { time: () => time }), []],
       AddClip: ({ id, duration }) => [
         evo(model, {
-          clips: (clips) => [...clips, { id, duration, selected: false, hovered: false }],
+          clips: (clips) => [
+            ...clips,
+            {
+              id,
+              duration,
+              selected: false,
+              hovered: false,
+              previewImage: { url: clipPreviewUrl(id) },
+            },
+          ],
         }),
         [],
       ],
@@ -245,7 +341,9 @@ export const update = (
               version,
               itemId: press.itemId,
               clientX: press.clientX,
-              clientY: press.clientY,
+            }),
+            PrecomputeTimelinePan({
+              clientX: press.clientX,
             }),
           ],
         ];
@@ -259,11 +357,12 @@ export const update = (
           evo(model, {
             dragHoldVersion: (version) => version + 1,
             maybePendingClipPress: () => Option.none(),
+            timelinePanX: () => 0,
           }),
           [],
         ];
       },
-      ElapsedDragHold: ({ version, clientX, clientY, offsetRatioX, offsetRatioY }) => {
+      ElapsedDragHold: ({ version, clientX, panX, ghostAnchorTop }) => {
         if (version !== model.dragHoldVersion) {
           return [model, []];
         }
@@ -275,7 +374,8 @@ export const update = (
               evo(model, {
                 maybePendingClipPress: () => Option.none(),
                 maybeDragGhostAnchor: () =>
-                  Option.some({ clientX, clientY, offsetRatioX, offsetRatioY }),
+                  Option.some({ anchorTop: ghostAnchorTop, anchorClientX: clientX }),
+                timelinePanX: () => panX,
                 suppressClickForClipId: () => Option.some(press.itemId),
               }),
               DragAndDropClip({
@@ -289,13 +389,7 @@ export const update = (
               }),
             );
 
-            return [
-              nextModel,
-              [
-                ...dragCommands,
-                adjustTimelinePanCommand(clientX, offsetRatioX, nextModel.timelinePanX),
-              ],
-            ];
+            return [nextModel, dragCommands];
           },
         });
       },
@@ -372,10 +466,12 @@ const init: Runtime.ProgramInit<Model, Message> = () => [
       {
         id: "1",
         duration: 250,
+        previewImage: { url: clipPreviewUrl("1") },
       },
       {
         id: "2",
         duration: 200,
+        previewImage: { url: clipPreviewUrl("2") },
       },
     ],
     clipsDragAndDrop: Ui.DragAndDrop.init({
@@ -391,18 +487,13 @@ const init: Runtime.ProgramInit<Model, Message> = () => [
   [],
 ];
 
-const ghostPositionStyle = (
-  clientX: number,
-  clientY: number,
-  offsetRatioX: number,
-  offsetRatioY: number,
-): Record<string, string> => {
-  const { width, height } = dragClipSizePx();
+const ghostPositionStyle = (clientX: number, anchorTop: number): Record<string, string> => {
+  const { width } = dragClipSizePx();
   return {
     position: "fixed",
     top: "0",
     left: "0",
-    transform: `translate3d(${clientX - offsetRatioX * width}px, ${clientY - offsetRatioY * height}px, 0)`,
+    transform: `translate3d(${clientX - width / 2}px, ${anchorTop}px, 0)`,
     "pointer-events": "none",
     "z-index": "9999",
   };
@@ -412,188 +503,268 @@ export const ghostStyle = (model: Model): Option.Option<Record<string, string>> 
   const { dragState } = model.clipsDragAndDrop;
 
   if (dragState._tag === "Dragging") {
-    return Option.map(model.maybeDragGhostAnchor, ({ offsetRatioX, offsetRatioY }) =>
-      ghostPositionStyle(
-        dragState.current.clientX,
-        dragState.current.clientY,
-        offsetRatioX,
-        offsetRatioY,
-      ),
+    return Option.map(model.maybeDragGhostAnchor, ({ anchorTop }) =>
+      ghostPositionStyle(dragState.current.clientX, anchorTop),
     );
   }
 
   if (dragState._tag === "Pending") {
-    return Option.map(
-      model.maybeDragGhostAnchor,
-      ({ clientX, clientY, offsetRatioX, offsetRatioY }) =>
-        ghostPositionStyle(clientX, clientY, offsetRatioX, offsetRatioY),
+    return Option.map(model.maybeDragGhostAnchor, ({ anchorTop, anchorClientX }) =>
+      ghostPositionStyle(anchorClientX, anchorTop),
     );
   }
 
   return Option.none();
 };
 
+const ClipPreviewImage = (clip: Clip): Html => {
+  const h = html<Message>();
+
+  return h.img([
+    h.Class("timeline-clip-preview"),
+    h.Src(clip.previewImage.url),
+    h.Alt(`Clip ${clip.id}`),
+    h.Draggable(false),
+  ]);
+};
+
 const GhostClip = (model: Model): Html => {
   const h = html<Message>();
-  if (!isDragModeActive(model.clipsDragAndDrop)) {
-    return null;
-  }
 
-  const ghostContent = pipe(
+  const ghostPreview = pipe(
     Ui.DragAndDrop.maybeDraggedItemId(model.clipsDragAndDrop),
     Option.flatMap((draggedId) => findDraggedClip(model, draggedId)),
     Option.match({
       onNone: () => ["Ghost Clip"] as const,
-      onSome: (clip) => [`#${clip.id}`] as const,
+      onSome: (clip) => [ClipPreviewImage(clip)] as const,
     }),
   );
 
-  const ghostWidth = isDragModeActive(model.clipsDragAndDrop) ? DRAG_CLIP_WIDTH : "4rem";
-
   return h.div(
     [
-      h.Class("rounded-md p-2 min-w-16 h-16 overflow-hidden bg-gray-700 shadow-lg"),
+      h.Class("relative rounded-md h-16 overflow-hidden bg-gray-700 shadow-lg shrink-0"),
       h.Style({
         ...Option.match(ghostStyle(model), {
           onSome: (style) => style,
           onNone: () => ({}),
         }),
-        width: ghostWidth,
+        width: DRAG_CLIP_WIDTH,
       }),
       h.AriaHidden(true),
     ],
-    [...ghostContent],
+    [...ghostPreview],
   );
 };
 
-const TimelineClip = (model: Model, index: number, clip: Clip): Html => {
+const NormalTimelineClip = (model: Model, index: number, clip: Clip, layoutX: number): Html => {
   const h = html<Message>();
 
   const isHolding = Option.exists(model.maybePendingClipPress, (press) => press.itemId === clip.id);
 
   const baseClasses =
-    "rounded-md p-2 min-w-16 h-16 overflow-hidden cursor-grab active:cursor-grabbing";
+    "relative rounded-md min-w-16 h-16 overflow-hidden cursor-grab active:cursor-grabbing shrink-0";
   const selectedClasses = M.value(clip.selected).pipe(
-    M.when(true, () => "bg-blue-500"),
-    M.orElse(() => "bg-gray-700"),
+    M.when(true, () => "ring-2 ring-blue-400 ring-inset"),
+    M.orElse(() => ""),
   );
   const holdClasses = isHolding ? " ring-2 ring-blue-400 scale-[0.98]" : "";
 
-  return h.button(
+  return h.keyed("li")(
+    clip.id,
+    [h.Class("timeline-clip-layout"), h.Style(clipLayoutStyle(layoutX))],
     [
-      h.DataAttribute("draggable-id", clip.id),
-      h.DataAttribute("sortable-id", clip.id),
-      h.Role("option"),
-      h.AriaRoleDescription("draggable"),
-      h.Tabindex(0),
-      h.OnPointerDown((_pointerType, button, screenX, screenY, _timeStamp, clientX, clientY) =>
-        button === LEFT_MOUSE_BUTTON
-          ? Option.some(
-              PressedClip({
-                itemId: clip.id,
-                containerId: TIMELINE_CLIPS_CONTAINER_ID,
-                index,
-                screenX,
-                screenY,
-                clientX,
-                clientY,
-              }),
-            )
-          : Option.none(),
-      ),
-      h.OnPointerUp(() =>
-        Option.isSome(model.maybePendingClipPress) ? Option.some(ReleasedClip()) : Option.none(),
-      ),
-      h.OnKeyDownPreventDefault((key) =>
-        key === " " || key === "Enter"
-          ? model.clipsDragAndDrop.dragState._tag === "Idle"
-            ? Option.some(
-                DragAndDropClip({
-                  message: Ui.DragAndDrop.ActivatedKeyboardDrag({
+      h.button(
+        [
+          h.DataAttribute("draggable-id", clip.id),
+          h.Role("option"),
+          h.AriaRoleDescription("draggable"),
+          h.Tabindex(0),
+          h.OnPointerDown((_pointerType, button, screenX, screenY, _timeStamp, clientX, clientY) =>
+            button === LEFT_MOUSE_BUTTON
+              ? Option.some(
+                  PressedClip({
                     itemId: clip.id,
                     containerId: TIMELINE_CLIPS_CONTAINER_ID,
                     index,
+                    screenX,
+                    screenY,
+                    clientX,
+                    clientY,
                   }),
-                }),
-              )
-            : Option.none()
-          : Option.none(),
-      ),
-      h.Style({
-        "touch-action": "none",
-        "user-select": "none",
-        "-webkit-user-select": "none",
-        width: clipWidth(model, clip),
-      }),
-      h.Class(`${baseClasses} ${selectedClasses}${holdClasses}`),
-      h.OnClick(clip.selected ? DeselectAllClips() : SelectClip({ id: clip.id })),
-    ],
-    [
-      `#${clip.id}`,
-      M.value(clip.selected).pipe(
-        M.when(true, () => "Selected"),
-        M.orElse(() => ""),
+                )
+              : Option.none(),
+          ),
+          h.OnPointerUp(() =>
+            Option.isSome(model.maybePendingClipPress)
+              ? Option.some(ReleasedClip())
+              : Option.none(),
+          ),
+          h.OnKeyDownPreventDefault((key) =>
+            key === " " || key === "Enter"
+              ? model.clipsDragAndDrop.dragState._tag === "Idle"
+                ? Option.some(
+                    DragAndDropClip({
+                      message: Ui.DragAndDrop.ActivatedKeyboardDrag({
+                        itemId: clip.id,
+                        containerId: TIMELINE_CLIPS_CONTAINER_ID,
+                        index,
+                      }),
+                    }),
+                  )
+                : Option.none()
+              : Option.none(),
+          ),
+          h.Style({
+            "touch-action": "none",
+            "user-select": "none",
+            "-webkit-user-select": "none",
+            width: `${clip.duration * model.zoom}px`,
+          }),
+          h.Class(`${baseClasses} ${selectedClasses}${holdClasses}`),
+          h.OnClick(clip.selected ? DeselectAllClips() : SelectClip({ id: clip.id })),
+        ],
+        [ClipPreviewImage(clip)],
       ),
     ],
   );
 };
 
-export const timelineClipsStyle = (model: Model): Record<string, string> => ({
-  justifyContent: "flex-start",
-  ...(isDragModeActive(model.clipsDragAndDrop)
-    ? { transform: `translateX(${model.timelinePanX}px)` }
-    : {}),
-});
-
-const dropPlaceholder = (): Html => {
+const DragTimelineClip = (model: Model, clip: Clip, layoutX: number): Html => {
   const h = html<Message>();
 
-  return h.li(
+  const shakeClasses = Option.exists(
+    Ui.DragAndDrop.maybeDraggedItemId(model.clipsDragAndDrop),
+    (draggedId) => draggedId !== clip.id,
+  )
+    ? " timeline-clip-shake"
+    : "";
+
+  const selectedClasses = M.value(clip.selected).pipe(
+    M.when(true, () => "ring-2 ring-blue-400 ring-inset"),
+    M.orElse(() => ""),
+  );
+
+  return h.keyed("li")(
+    clip.id,
+    [h.Class("timeline-clip-layout"), h.Style(clipLayoutStyle(layoutX))],
+    [
+      h.button(
+        [
+          h.DataAttribute("draggable-id", clip.id),
+          h.DataAttribute("sortable-id", clip.id),
+          h.Role("option"),
+          h.AriaRoleDescription("draggable"),
+          h.Tabindex(-1),
+          h.Style({
+            width: DRAG_CLIP_WIDTH,
+            "touch-action": "none",
+            "user-select": "none",
+            "-webkit-user-select": "none",
+          }),
+          h.Class(
+            `relative rounded-md h-16 overflow-hidden shrink-0 ${selectedClasses}${shakeClasses}`,
+          ),
+        ],
+        [ClipPreviewImage(clip)],
+      ),
+    ],
+  );
+};
+
+export const dragTimelineTrackStyle = (
+  model: Model,
+  itemCount: number,
+): Record<string, string> => ({
+  transform: `translateX(${model.timelinePanX}px)`,
+  minWidth: `${dragTrackContentWidth(itemCount)}px`,
+});
+
+const dropPlaceholder = (layoutX: number): Html => {
+  const h = html<Message>();
+
+  return h.keyed("li")(
+    DROP_PLACEHOLDER_ID,
     [
       h.DataAttribute("drop-placeholder-id", DROP_PLACEHOLDER_ID),
-      h.Class("rounded-md border-2 border-dashed border-blue-400/50 h-16 shrink-0"),
-      h.Style({ width: DRAG_CLIP_WIDTH }),
+      h.Class(
+        "timeline-clip-layout rounded-md border-2 border-dashed border-blue-400/50 h-16 shrink-0",
+      ),
+      h.Style({ ...clipLayoutStyle(layoutX), width: DRAG_CLIP_WIDTH }),
       h.AriaHidden(true),
     ],
     [],
   );
 };
 
-const previewClipElements = (model: Model): ReadonlyArray<Html> => {
-  const defaultClips = model.clips.map((clip, index) => TimelineClip(model, index, clip));
+const dragTrackLayoutIndexes = (
+  visibleClips: readonly Clip[],
+  targetIndex: number,
+): ReadonlyMap<string, number> => {
+  type DragTrackItem = { id: string };
 
-  if (!isDragModeActive(model.clipsDragAndDrop)) {
-    return defaultClips;
-  }
+  const visualItems: ReadonlyArray<DragTrackItem> = pipe(
+    visibleClips.map((clip) => ({ id: clip.id })),
+    Array.insertAt(targetIndex, { id: DROP_PLACEHOLDER_ID }),
+    Option.getOrElse(() => [
+      ...visibleClips.map((clip) => ({ id: clip.id })),
+      { id: DROP_PLACEHOLDER_ID },
+    ]),
+  );
 
-  return Option.match(Ui.DragAndDrop.maybeDraggedItemId(model.clipsDragAndDrop), {
-    onNone: () => defaultClips,
-    onSome: (draggedId) => {
+  return new Map(visualItems.map((item, index) => [item.id, index] as const));
+};
+
+const dragTimelineClipElements = (model: Model): ReadonlyArray<Html> =>
+  Option.match(maybeDragPreviewContext(model), {
+    onNone: () => [],
+    onSome: ({ draggedId, sourceIndex }) => {
       const visibleClips = model.clips.filter(({ id }) => id !== draggedId);
-      const clipElements = visibleClips.map((clip) => {
-        const originalIndex = model.clips.findIndex(({ id }) => id === clip.id);
-        return TimelineClip(model, originalIndex, clip);
-      });
 
       const maybeTarget = Ui.DragAndDrop.maybeDropTarget(model.clipsDragAndDrop);
       const targetIndex = Option.match(maybeTarget, {
-        onNone: () => Math.min(dragSourceIndex(model.clipsDragAndDrop), visibleClips.length),
+        onNone: () => Math.min(sourceIndex, visibleClips.length),
         onSome: ({ index }) => Math.min(index, visibleClips.length),
       });
 
-      const insertElement = dropPlaceholder();
+      const layoutIndexById = dragTrackLayoutIndexes(visibleClips, targetIndex);
 
-      return pipe(
-        clipElements,
-        Array.insertAt(targetIndex, insertElement),
-        Option.getOrElse(() => [...clipElements, insertElement]),
-      );
+      return [
+        ...visibleClips.map((clip) =>
+          DragTimelineClip(model, clip, dragClipLayoutX(layoutIndexById.get(clip.id) ?? 0)),
+        ),
+        dropPlaceholder(
+          dragClipLayoutX(layoutIndexById.get(DROP_PLACEHOLDER_ID) ?? visibleClips.length),
+        ),
+      ];
     },
   });
+
+const NormalTimeline = (model: Model): Html => {
+  const h = html<Message>();
+  const layoutIndexById = new Map(model.clips.map((clip, index) => [clip.id, index] as const));
+
+  return h.ul(
+    [
+      h.Class("timeline-clips-track relative h-16 px-4"),
+      h.Style({ minWidth: `${normalTrackContentWidth(model.clips, model.zoom)}px` }),
+    ],
+    [...model.clips]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((clip) => {
+        const index = layoutIndexById.get(clip.id) ?? 0;
+        return NormalTimelineClip(
+          model,
+          index,
+          clip,
+          normalClipLayoutX(model.clips, index, model.zoom),
+        );
+      }),
+  );
 };
 
-const TimelineClips = (model: Model): Html => {
+const DragTimeline = (model: Model): Html => {
   const h = html<Message>();
+  const clipElements = dragTimelineClipElements(model);
 
   return h.div(
     [h.Class("relative")],
@@ -601,10 +772,10 @@ const TimelineClips = (model: Model): Html => {
       h.ul(
         [
           ...Ui.DragAndDrop.droppable<Message>(TIMELINE_CLIPS_CONTAINER_ID, "TimelineClips"),
-          h.Class("flex gap-1 h-16 px-4"),
-          h.Style(timelineClipsStyle(model)),
+          h.Class("timeline-clips-track relative h-16 px-4"),
+          h.Style(dragTimelineTrackStyle(model, clipElements.length)),
         ],
-        previewClipElements(model),
+        clipElements,
       ),
       GhostClip(model),
     ],
@@ -613,7 +784,32 @@ const TimelineClips = (model: Model): Html => {
 
 const Timeline = (model: Model): Html => {
   const h = html<Message>();
-  return h.div([h.Class("w-full overflow-x-auto bg-gray-800 min-h-16")], [TimelineClips(model)]);
+  const dragActive = isDragModeActive(model.clipsDragAndDrop);
+
+  return h.div(
+    [h.Class("w-full overflow-hidden bg-gray-800 min-h-16")],
+    [
+      h.div(
+        [h.Class("relative min-h-16 overflow-hidden")],
+        [
+          h.div(
+            [
+              h.Class(timelineLayerClass(!dragActive, "normal")),
+              h.DataAttribute("timeline-layer", "normal"),
+            ],
+            [NormalTimeline(model)],
+          ),
+          h.div(
+            [
+              h.Class(timelineLayerClass(dragActive, "drag")),
+              h.DataAttribute("timeline-layer", "drag"),
+            ],
+            [DragTimeline(model)],
+          ),
+        ],
+      ),
+    ],
+  );
 };
 
 const view = (model: Model) => {
