@@ -1,6 +1,6 @@
 import { Command, Runtime, Subscription, Ui } from "foldkit";
 import { afterPaint } from "foldkit/render";
-import { Array, Effect, Match as M, Option, Schema as S, Stream, pipe } from "effect";
+import { Array, Effect, Match as M, Option, Schedule, Schema as S, Stream, pipe } from "effect";
 import { m } from "foldkit/message";
 import { evo } from "foldkit/struct";
 import { html, type Html } from "foldkit/html";
@@ -8,6 +8,10 @@ import { v4 as uuidv4 } from "uuid";
 
 const DRAG_HOLD_MS = 100;
 const DRAG_MOVEMENT_THRESHOLD_PX = 5;
+const PAN_INERTIA_FRICTION = 0.92;
+const PAN_INERTIA_MIN_VELOCITY = 0.02;
+const PAN_INERTIA_FRAME_MS = 16;
+const PAN_VELOCITY_SAMPLE_MAX_MS = 50;
 const TIMELINE_CLIP_SHAKE_PHASE_STEP_MS = 45;
 const DRAG_CLIP_WIDTH_REM = 3.5;
 const DRAG_CLIP_WIDTH = `${DRAG_CLIP_WIDTH_REM}rem`;
@@ -36,7 +40,43 @@ const TimelinePanSession = S.Struct({
   anchorClientX: S.Number,
   anchorScrollLeft: S.Number,
   didMove: S.Boolean,
+  lastClientX: S.Number,
+  lastTimestamp: S.Number,
+  velocityPxPerMs: S.Number,
 });
+type TimelinePanSession = typeof TimelinePanSession.Type;
+
+const initialTimelinePanSession = (
+  clientX: number,
+  scrollLeft: number,
+  timestamp: number,
+  didMove = false,
+): TimelinePanSession => ({
+  anchorClientX: clientX,
+  anchorScrollLeft: scrollLeft,
+  didMove,
+  lastClientX: clientX,
+  lastTimestamp: timestamp,
+  velocityPxPerMs: 0,
+});
+
+const updateTimelinePanSessionPointer = (
+  session: TimelinePanSession,
+  clientX: number,
+  timestamp: number,
+): TimelinePanSession => {
+  const elapsedMs = Math.min(
+    Math.max(timestamp - session.lastTimestamp, 1),
+    PAN_VELOCITY_SAMPLE_MAX_MS,
+  );
+
+  return {
+    ...session,
+    lastClientX: clientX,
+    lastTimestamp: timestamp,
+    velocityPxPerMs: (clientX - session.lastClientX) / elapsedMs,
+  };
+};
 
 const TIMELINE_CLIP_GAP_PX = 4;
 const TIMELINE_CLIP_PADDING_X_PX = 16;
@@ -167,8 +207,14 @@ const timelineScaleSeconds = (extentUnits: number): readonly number[] => {
 
 const formatTimelineTimeLabel = (seconds: number): string => `${seconds}s`;
 
-const timelinePanPointerDown = (button: number, clientX: number): Option.Option<Message> =>
-  button === LEFT_MOUSE_BUTTON ? Option.some(StartedTimelinePan({ clientX })) : Option.none();
+const timelinePanPointerDown = (
+  button: number,
+  clientX: number,
+  timestamp: number,
+): Option.Option<Message> =>
+  button === LEFT_MOUSE_BUTTON
+    ? Option.some(StartedTimelinePan({ clientX, timestamp }))
+    : Option.none();
 
 const normalClipLayoutX = (clips: readonly Clip[], index: number, zoom: number): number => {
   const clip = clips[index]!;
@@ -392,6 +438,7 @@ export const Model = S.Struct({
   timelinePanX: S.Number,
   timelineScrollLeft: S.Number,
   maybeTimelinePan: S.Option(TimelinePanSession),
+  timelinePanInertiaVelocity: S.Number,
   suppressClickForClipId: S.Option(S.String),
   suppressNextClipClick: S.Boolean,
   maybeClipResize: S.Option(ClipResizeSession),
@@ -423,13 +470,15 @@ const DragAndDropClip = m("DragAndDropClip", {
   message: Ui.DragAndDrop.Message,
 });
 const TimelinePanAdjusted = m("TimelinePanAdjusted", { panX: S.Number });
-const StartedTimelinePan = m("StartedTimelinePan", { clientX: S.Number });
-const MovedTimelinePan = m("MovedTimelinePan", { clientX: S.Number });
+const StartedTimelinePan = m("StartedTimelinePan", { clientX: S.Number, timestamp: S.Number });
+const MovedTimelinePan = m("MovedTimelinePan", { clientX: S.Number, timestamp: S.Number });
 const EndedTimelinePan = m("EndedTimelinePan");
+const TickTimelinePanInertia = m("TickTimelinePanInertia");
 const SetTimelineScrollLeft = m("SetTimelineScrollLeft", { scrollLeft: S.Number });
 const MovedDuringClipPress = m("MovedDuringClipPress", {
   clientX: S.Number,
   clientY: S.Number,
+  timestamp: S.Number,
 });
 const StartedClipResize = m("StartedClipResize", {
   clipId: S.String,
@@ -452,6 +501,7 @@ const Message = S.Union([
   StartedTimelinePan,
   MovedTimelinePan,
   EndedTimelinePan,
+  TickTimelinePanInertia,
   SetTimelineScrollLeft,
   MovedDuringClipPress,
   StartedClipResize,
@@ -594,6 +644,7 @@ export const update = (
         return [
           evo(model, {
             dragHoldVersion: () => version,
+            timelinePanInertiaVelocity: () => 0,
             maybePendingClipPress: () => Option.some(press),
           }),
           [
@@ -608,7 +659,7 @@ export const update = (
           ],
         ];
       },
-      MovedDuringClipPress: ({ clientX, clientY }) =>
+      MovedDuringClipPress: ({ clientX, clientY, timestamp }) =>
         Option.match(model.maybePendingClipPress, {
           onNone: () => [model, []],
           onSome: (press) => {
@@ -629,11 +680,18 @@ export const update = (
                 maybePendingClipPress: () => Option.none(),
                 timelineScrollLeft: () => nextScrollLeft,
                 maybeTimelinePan: () =>
-                  Option.some({
-                    anchorClientX: press.clientX,
-                    anchorScrollLeft: model.timelineScrollLeft,
-                    didMove: true,
-                  }),
+                  Option.some(
+                    updateTimelinePanSessionPointer(
+                      initialTimelinePanSession(
+                        press.clientX,
+                        model.timelineScrollLeft,
+                        timestamp,
+                        true,
+                      ),
+                      clientX,
+                      timestamp,
+                    ),
+                  ),
                 suppressClickForClipId: () => Option.some(press.itemId),
                 suppressNextClipClick: () => true,
               }),
@@ -687,7 +745,7 @@ export const update = (
         });
       },
       TimelinePanAdjusted: ({ panX }) => [evo(model, { timelinePanX: () => panX }), []],
-      StartedTimelinePan: ({ clientX }) => {
+      StartedTimelinePan: ({ clientX, timestamp }) => {
         if (
           isDragModeActive(model.clipsDragAndDrop) ||
           Option.isSome(model.maybeClipResize) ||
@@ -699,17 +757,14 @@ export const update = (
 
         return [
           evo(model, {
+            timelinePanInertiaVelocity: () => 0,
             maybeTimelinePan: () =>
-              Option.some({
-                anchorClientX: clientX,
-                anchorScrollLeft: model.timelineScrollLeft,
-                didMove: false,
-              }),
+              Option.some(initialTimelinePanSession(clientX, model.timelineScrollLeft, timestamp)),
           }),
           [],
         ];
       },
-      MovedTimelinePan: ({ clientX }) =>
+      MovedTimelinePan: ({ clientX, timestamp }) =>
         Option.match(model.maybeTimelinePan, {
           onNone: () => [model, []],
           onSome: (session) => {
@@ -726,10 +781,9 @@ export const update = (
               evo(model, {
                 timelineScrollLeft: () => nextScrollLeft,
                 maybeTimelinePan: () =>
-                  Option.some({
-                    ...session,
-                    didMove,
-                  }),
+                  Option.some(
+                    updateTimelinePanSessionPointer({ ...session, didMove }, clientX, timestamp),
+                  ),
                 ...(didMove ? { suppressNextClipClick: () => true } : {}),
               }),
               [],
@@ -742,11 +796,39 @@ export const update = (
           onSome: (session) => [
             evo(model, {
               maybeTimelinePan: () => Option.none(),
+              timelinePanInertiaVelocity: () =>
+                session.didMove && Math.abs(session.velocityPxPerMs) >= PAN_INERTIA_MIN_VELOCITY
+                  ? session.velocityPxPerMs
+                  : 0,
               ...(session.didMove ? { suppressNextClipClick: () => true } : {}),
             }),
             [],
           ],
         }),
+      TickTimelinePanInertia: () => {
+        const velocity = model.timelinePanInertiaVelocity;
+        if (Math.abs(velocity) < PAN_INERTIA_MIN_VELOCITY) {
+          return [evo(model, { timelinePanInertiaVelocity: () => 0 }), []];
+        }
+
+        const unconstrainedScroll = model.timelineScrollLeft - velocity * PAN_INERTIA_FRAME_MS;
+        const nextScrollLeft = clampTimelineScrollLeft(
+          unconstrainedScroll,
+          model.clips,
+          model.zoom,
+        );
+        const hitBound = nextScrollLeft !== unconstrainedScroll;
+        const nextVelocity = hitBound ? 0 : velocity * PAN_INERTIA_FRICTION;
+
+        return [
+          evo(model, {
+            timelineScrollLeft: () => nextScrollLeft,
+            timelinePanInertiaVelocity: () =>
+              hitBound || Math.abs(nextVelocity) < PAN_INERTIA_MIN_VELOCITY ? 0 : nextVelocity,
+          }),
+          [],
+        ];
+      },
       SetTimelineScrollLeft: ({ scrollLeft }) => [
         evo(model, {
           timelineScrollLeft: () => clampTimelineScrollLeft(scrollLeft, model.clips, model.zoom),
@@ -784,7 +866,13 @@ export const update = (
               anchorScrollLeft: model.timelineScrollLeft,
             };
 
-            return [evo(model, { maybeClipResize: () => Option.some(session) }), []];
+            return [
+              evo(model, {
+                maybeClipResize: () => Option.some(session),
+                timelinePanInertiaVelocity: () => 0,
+              }),
+              [],
+            ];
           },
         });
       },
@@ -928,7 +1016,11 @@ const clipPressSubscriptions = Subscription.make<Model, Message>()((entry) => ({
         Stream.when(
           Stream.fromEventListener<PointerEvent>(document, "pointermove").pipe(
             Stream.map((event) =>
-              MovedDuringClipPress({ clientX: event.clientX, clientY: event.clientY }),
+              MovedDuringClipPress({
+                clientX: event.clientX,
+                clientY: event.clientY,
+                timestamp: event.timeStamp,
+              }),
             ),
           ),
           Effect.sync(() => isPending),
@@ -948,7 +1040,9 @@ const timelinePanSubscriptions = Subscription.make<Model, Message>()((entry) => 
         Stream.when(
           Stream.merge(
             Stream.fromEventListener<PointerEvent>(document, "pointermove").pipe(
-              Stream.map((event) => MovedTimelinePan({ clientX: event.clientX })),
+              Stream.map((event) =>
+                MovedTimelinePan({ clientX: event.clientX, timestamp: event.timeStamp }),
+              ),
             ),
             Stream.fromEventListener<PointerEvent>(document, "pointerup").pipe(
               Stream.map(() => EndedTimelinePan()),
@@ -960,11 +1054,30 @@ const timelinePanSubscriptions = Subscription.make<Model, Message>()((entry) => 
   ),
 }));
 
+const timelinePanInertiaSubscriptions = Subscription.make<Model, Message>()((entry) => ({
+  panInertia: entry(
+    { hasInertia: S.Boolean },
+    {
+      modelToDependencies: (model) => ({
+        hasInertia: model.timelinePanInertiaVelocity !== 0,
+      }),
+      dependenciesToStream: ({ hasInertia }) =>
+        Stream.when(
+          Stream.fromSchedule(Schedule.spaced(`${PAN_INERTIA_FRAME_MS} millis`)).pipe(
+            Stream.map(() => TickTimelinePanInertia()),
+          ),
+          Effect.sync(() => hasInertia),
+        ),
+    },
+  ),
+}));
+
 const subscriptions = Subscription.aggregate<Model, Message>()(
   clipsragAndDropSubscriptions,
   clipResizeSubscriptions,
   clipPressSubscriptions,
   timelinePanSubscriptions,
+  timelinePanInertiaSubscriptions,
 );
 
 const init: Runtime.ProgramInit<Model, Message> = () => {
@@ -999,6 +1112,7 @@ const init: Runtime.ProgramInit<Model, Message> = () => {
       timelinePanX: 0,
       timelineScrollLeft: 0,
       maybeTimelinePan: Option.none(),
+      timelinePanInertiaVelocity: 0,
       suppressClickForClipId: Option.none(),
       suppressNextClipClick: false,
       maybeClipResize: Option.none(),
@@ -1306,8 +1420,8 @@ const TimeScale = (model: Model): Html => {
   return h.div(
     [
       h.Class("timeline-scale timeline-pan-surface"),
-      h.OnPointerDown((_pointerType, button, _screenX, _screenY, _timeStamp, clientX) =>
-        timelinePanPointerDown(button, clientX),
+      h.OnPointerDown((_pointerType, button, _screenX, _screenY, timeStamp, clientX) =>
+        timelinePanPointerDown(button, clientX, timeStamp),
       ),
     ],
     [
@@ -1400,8 +1514,8 @@ const Timeline = (model: Model): Html => {
               h.div(
                 [
                   h.Class("timeline-pan-surface absolute inset-0 z-0"),
-                  h.OnPointerDown((_pointerType, button, _screenX, _screenY, _timeStamp, clientX) =>
-                    timelinePanPointerDown(button, clientX),
+                  h.OnPointerDown((_pointerType, button, _screenX, _screenY, timeStamp, clientX) =>
+                    timelinePanPointerDown(button, clientX, timeStamp),
                   ),
                 ],
                 [],
