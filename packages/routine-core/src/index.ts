@@ -15,3 +15,4 @@ export * from "./LintReport.ts";
 export * from "./CopElement.ts";
 export * from "./Lexer.ts";
 export * from "./Parser.ts";
+export * from "./routineEdit.ts";

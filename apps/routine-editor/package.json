@@ -10,6 +10,7 @@
     "test": "vp test"
   },
   "dependencies": {
+    "cop-data": "workspace:*",
     "effect": "catalog:",
     "foldkit": "^0.106.0",
     "routine-core": "workspace:*",

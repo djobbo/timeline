@@ -7,6 +7,7 @@ export * from "./RoutineLinter.ts";
 export {
   runLintString,
   lintStringFx,
+  lintRoutineFx,
   lintAllAround,
   layerForApparatus,
   layerWithCodecForApparatus,

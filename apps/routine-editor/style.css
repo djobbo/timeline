@@ -80,12 +80,372 @@ main {
   padding: 1rem;
   display: flex;
   flex-direction: column;
+  gap: 1rem;
+  overflow: hidden;
+}
+
+.timeline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.timeline-toolbar {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-#routine-input {
+.toolbar-btn,
+.inspector-btn,
+.source-toggle,
+.move-target {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.toolbar-btn:hover,
+.inspector-btn:hover,
+.source-toggle:hover,
+.move-target:hover {
+  border-color: var(--accent);
+}
+
+.inspector-btn.danger {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.timeline-strip {
+  display: flex;
+  align-items: stretch;
+  gap: 0.35rem;
+  overflow-x: auto;
+  padding: 0.75rem 0.25rem;
+  min-height: 110px;
+}
+
+.timeline-gap {
+  flex: 0 0 28px;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.5;
+}
+
+.timeline-strip:hover .timeline-gap,
+.timeline-gap:hover {
+  opacity: 1;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.timeline-block {
+  flex: 0 0 auto;
+  min-width: 88px;
+  max-width: 220px;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  transition:
+    border-color 0.15s,
+    opacity 0.15s;
+}
+
+.timeline-block:hover {
+  border-color: var(--accent);
+}
+
+.timeline-block.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.timeline-block.tone-counting {
+  border-color: var(--success);
+}
+
+.timeline-block.tone-non-counting {
+  opacity: 0.65;
+  border-style: dashed;
+}
+
+.timeline-block.severity-error {
+  border-left: 4px solid var(--error);
+}
+
+.timeline-block.severity-warning {
+  border-left: 4px solid var(--warning);
+}
+
+.timeline-block.has-ng {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--surface),
+    var(--surface) 6px,
+    #1f2a3d 6px,
+    #1f2a3d 12px
+  );
+}
+
+.timeline-block.kind-linesegment {
+  min-width: 160px;
+  border-color: #4a6fa5;
+}
+
+.block-id,
+.connection-element,
+.segment-chip {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.block-value {
+  font-size: 0.75rem;
+  color: var(--success);
+  font-weight: 600;
+}
+
+.block-kind-label,
+.segment-path {
+  font-size: 0.7rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.connection-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.connection-plus {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.segment-inner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.segment-chip {
+  font-size: 0.75rem;
+  background: #243044;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+}
+
+.timeline-empty {
   flex: 1;
-  min-height: 400px;
+  min-width: 200px;
+  min-height: 72px;
+  border: 2px dashed var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.timeline-empty:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.move-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.inspector-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.inspector-panel.empty {
+  color: var(--muted);
+}
+
+.inspector-panel h2 {
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.inspector-kind {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+
+.inspector-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.inspector-input {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.45rem 0.6rem;
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.inspector-actions,
+.move-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.source-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.source-error {
+  margin: 0;
+  color: var(--error);
+  font-size: 0.8rem;
+}
+
+.picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.picker-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  border: none;
+  cursor: pointer;
+}
+
+.picker-panel {
+  position: relative;
+  z-index: 1;
+  width: min(520px, 92vw);
+  max-height: 80vh;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.picker-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.picker-header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.picker-close {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.picker-filters {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.picker-search,
+.picker-group,
+.inspector-input {
+  font-size: 0.875rem;
+}
+
+.picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+}
+
+.picker-list li {
+  display: grid;
+  grid-template-columns: 5rem 1fr auto;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.picker-list li:hover {
+  background: #243044;
+}
+
+.picker-list li.restricted {
+  opacity: 0.7;
+}
+
+.picker-id {
+  font-family: "IBM Plex Mono", monospace;
+  font-weight: 600;
+}
+
+.picker-name {
+  color: var(--muted);
+}
+
+.picker-value {
+  color: var(--success);
+  font-weight: 600;
+}
+
+#routine-input {
+  min-height: 140px;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);

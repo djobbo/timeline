@@ -224,6 +224,12 @@ export const lintStringFx = (source: string, options: LintOptions) =>
     return yield* linter.lintString(source, options);
   });
 
+export const lintRoutineFx = (routine: Routine, options: LintOptions) =>
+  Effect.gen(function* () {
+    const linter = yield* RoutineLinter;
+    return yield* linter.lint(routine, options);
+  });
+
 export const lintAllAround = (
   routines: Partial<Record<LintOptions["apparatus"], Routine>>,
   level: LintOptions["level"],

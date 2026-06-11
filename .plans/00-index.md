@@ -40,6 +40,14 @@ Requires **Plan 08** (FX linter stable). See [mag-other-apparatus.md](./mag-othe
 | [16](./16-apparatus-vt.md)                 | Vault                         | 11         | Vault table, 1–2 vault mode                         |
 | [17](./17-apparatus-consumers.md)          | Cross-apparatus consumers     | 12–16      | `--apparatus` CLI, UI picker, AA view stub          |
 
+## Editor (Plan 18)
+
+Requires **Plan 10** (editor exists) and **Plan 17** (all apparatus in UI).
+
+| #                             | Plan                | Depends on | Delivers                                                          |
+| ----------------------------- | ------------------- | ---------- | ----------------------------------------------------------------- |
+| [18](./18-editor-timeline.md) | Routine timeline UX | 10, 17     | Visual block editor, add/reorder, element picker, AST-first model |
+
 ## Future (not numbered)
 
 - `CountingSelector.layerOptimized` — CV-aware counting (after Plan 09 fixtures exist)
