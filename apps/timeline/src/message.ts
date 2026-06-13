@@ -48,6 +48,7 @@ export const ClickedClipResizeHandle = m("ClickedClipResizeHandle", {
 export const MovedClipResize = m("MovedClipResize", { clientX: S.Number });
 export const EndedClipResize = m("EndedClipResize");
 export const CancelledClipResize = m("CancelledClipResize");
+export const TickDragEdgeAutoScroll = m("TickDragEdgeAutoScroll");
 
 export const Message = S.Union([
   UpdatedTime,
@@ -71,5 +72,6 @@ export const Message = S.Union([
   MovedClipResize,
   EndedClipResize,
   CancelledClipResize,
+  TickDragEdgeAutoScroll,
 ]);
 export type Message = typeof Message.Type;

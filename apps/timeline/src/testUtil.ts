@@ -21,6 +21,7 @@ export const createTestModel = (overrides: Partial<Model> = {}): Model => {
     maybeDragGhostAnchor: Option.none(),
     timelinePanX: 0,
     timelineScrollLeft: 0,
+    timelineDragScrollLeft: 0,
     maybeTimelinePan: Option.none(),
     timelinePanInertiaVelocity: 0,
     suppressClickForClipId: Option.none(),

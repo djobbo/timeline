@@ -140,6 +140,28 @@ export const measureTimelinePanX = (
     },
   });
 
+export const dragPlaceholderLayoutX = (
+  visibleClipIds: readonly string[],
+  targetIndex: number,
+  rootFontSize = 16,
+): number => {
+  const layoutIndexById = dragTrackLayoutIndexes(visibleClipIds, targetIndex);
+  return dragClipLayoutX(
+    layoutIndexById.get(DROP_PLACEHOLDER_ID) ?? visibleClipIds.length,
+    rootFontSize,
+  );
+};
+
+export const initialDragTimelinePanX = (
+  clientX: number,
+  placeholderLayoutX: number,
+  viewportLeft: number,
+  rootFontSize = 16,
+): number => {
+  const { width } = dragClipSizePx(rootFontSize);
+  return clientX - viewportLeft - placeholderLayoutX - GHOST_GRAB_RATIO_X * width;
+};
+
 export const timelinePanPointerDown = <Message>(
   button: number,
   startedTimelinePan: (args: { clientX: number; timestamp: number }) => Message,
@@ -154,8 +176,46 @@ export const isDragModeActive = (dragStateTag: string): boolean => dragStateTag 
 
 export const timelineLayerClass = (active: boolean): string => {
   const stateClass = active ? "timeline-layer-active" : "timeline-layer-inactive";
-  return `timeline-layer ${stateClass} absolute inset-0 overflow-hidden`;
+  return `timeline-layer ${stateClass} absolute inset-0`;
 };
+
+export const dragTimelineScrollBounds = (
+  itemCount: number,
+  viewportWidth: number,
+  panX: number,
+  rootFontSize = 16,
+): { minScrollLeft: number; maxScrollLeft: number } => {
+  const contentWidth = dragTrackContentWidth(itemCount, rootFontSize);
+
+  return {
+    minScrollLeft: 0,
+    maxScrollLeft: Math.max(0, panX + contentWidth - viewportWidth),
+  };
+};
+
+export const clampDragTimelineScrollLeft = (
+  scrollLeft: number,
+  itemCount: number,
+  viewportWidth: number,
+  panX: number,
+  rootFontSize = 16,
+): number => {
+  const { minScrollLeft, maxScrollLeft } = dragTimelineScrollBounds(
+    itemCount,
+    viewportWidth,
+    panX,
+    rootFontSize,
+  );
+
+  return Math.min(Math.max(minScrollLeft, scrollLeft), maxScrollLeft);
+};
+
+export const dragTimelineLayerScrollX = (frozenScrollLeft: number): number => frozenScrollLeft;
+
+export const dragTimelineTrackPanX = (panX: number, dragScrollLeft: number): number =>
+  panX - dragScrollLeft;
+
+export const dragTrackItemCount = (clipCount: number): number => clipCount;
 
 export const dragSourceIndex = (dragState: {
   readonly _tag: string;

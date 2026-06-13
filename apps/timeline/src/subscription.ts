@@ -1,4 +1,4 @@
-import { Effect, Option, Schedule, Schema as S, Stream } from "effect";
+import { Effect, Option, Queue, Schedule, Schema as S, Stream } from "effect";
 import { Subscription, Ui } from "foldkit";
 
 import { PAN_INERTIA_FRAME_MS } from "./constant.ts";
@@ -10,6 +10,7 @@ import {
   MovedClipResize,
   MovedDuringClipPress,
   MovedTimelinePan,
+  TickDragEdgeAutoScroll,
   TickTimelinePanInertia,
   type Message,
 } from "./message.ts";
@@ -19,7 +20,6 @@ const clipsDragAndDropSubscriptions = Subscription.lift({
   dragPointer: Ui.DragAndDrop.subscriptions.documentPointer,
   dragEscape: Ui.DragAndDrop.subscriptions.documentEscape,
   dragKeyboard: Ui.DragAndDrop.subscriptions.documentKeyboard,
-  autoScroll: Ui.DragAndDrop.subscriptions.autoScroll,
 })<Model, Message>({
   toChildModel: (model) => model.clipsDragAndDrop,
   toParentMessage: (message) => GotClipsDragAndDropMessage({ message }),
@@ -113,6 +113,35 @@ const timelinePanSubscriptions = Subscription.make<Model, Message>()((entry) => 
   ),
 }));
 
+const dragEdgeAutoScrollSubscriptions = Subscription.make<Model, Message>()((entry) => ({
+  dragEdgeAutoScroll: entry(
+    { isDragging: S.Boolean },
+    {
+      modelToDependencies: (model) => ({
+        isDragging: model.clipsDragAndDrop.dragState._tag === "Dragging",
+      }),
+      dependenciesToStream: ({ isDragging }: { isDragging: boolean }) =>
+        Stream.when(
+          Stream.callback<Message>((queue) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                const ref = { id: 0 };
+                const step = () => {
+                  Queue.offerUnsafe(queue, TickDragEdgeAutoScroll());
+                  ref.id = requestAnimationFrame(step);
+                };
+                ref.id = requestAnimationFrame(step);
+                return ref;
+              }),
+              (ref) => Effect.sync(() => cancelAnimationFrame(ref.id)),
+            ).pipe(Effect.flatMap(() => Effect.never)),
+          ),
+          Effect.sync(() => isDragging),
+        ),
+    },
+  ),
+}));
+
 const timelinePanInertiaSubscriptions = Subscription.make<Model, Message>()((entry) => ({
   panInertia: entry(
     { hasInertia: S.Boolean },
@@ -135,6 +164,7 @@ export const subscriptions = Subscription.aggregate<Model, Message>()(
   clipsDragAndDropSubscriptions,
   clipResizeSubscriptions,
   clipPressSubscriptions,
+  dragEdgeAutoScrollSubscriptions,
   timelinePanSubscriptions,
   timelinePanInertiaSubscriptions,
 );

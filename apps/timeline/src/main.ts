@@ -40,6 +40,7 @@ export const init: Runtime.ProgramInit<Model, Message> = () => {
       maybeDragGhostAnchor: Option.none(),
       timelinePanX: 0,
       timelineScrollLeft: 0,
+      timelineDragScrollLeft: 0,
       maybeTimelinePan: Option.none(),
       timelinePanInertiaVelocity: 0,
       suppressClickForClipId: Option.none(),
@@ -71,6 +72,7 @@ export {
   ReleasedClip,
   SetTimelineScrollLeft,
   StartedTimelinePan,
+  TickDragEdgeAutoScroll,
   TickTimelinePanInertia,
 } from "./message.ts";
 

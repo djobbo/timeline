@@ -14,6 +14,7 @@ import {
   clipLayoutStyle,
   dragClipLayoutX,
   dragSourceIndex,
+  dragTimelineTrackPanX,
   dragTrackContentWidth,
   dragTrackLayoutIndexes,
   isDragModeActive,
@@ -200,7 +201,7 @@ export const dragTimelineTrackStyle = (
   model: Model,
   itemCount: number,
 ): Record<string, string> => ({
-  transform: `translateX(${model.timelinePanX}px)`,
+  transform: `translateX(${dragTimelineTrackPanX(model.timelinePanX, model.timelineDragScrollLeft)}px)`,
   minWidth: `${dragTrackContentWidthInViewport(itemCount)}px`,
 });
 

@@ -2,19 +2,37 @@ import { Match as M, Option } from "effect";
 import { Command, Ui } from "foldkit";
 import { evo } from "foldkit/struct";
 
-import { ActivateDragAfterHold, GenerateClipId, PrecomputeTimelinePan } from "./command.ts";
-import { DEFAULT_CLIP_DURATION, DRAG_MOVEMENT_THRESHOLD_PX } from "./constant.ts";
+import { ActivateDragAfterHold, GenerateClipId } from "./command.ts";
+import {
+  DEFAULT_CLIP_DURATION,
+  DRAG_MOVEMENT_THRESHOLD_PX,
+  TIMELINE_CLIPS_CONTAINER_ID,
+} from "./constant.ts";
 import { clipPreviewUrl, packClipsFromZero, resizeClipAtPointer } from "./domain/clip.ts";
+import {
+  dragEdgeAutoScrollDelta,
+  maybeDragEdgeDropTarget,
+  patchDragPointerAtEdges,
+} from "./domain/dragEdgeScroll.ts";
 import {
   initialTimelinePanSession,
   tickTimelinePanInertia,
   updateTimelinePanSessionPointer,
 } from "./domain/pan.ts";
-import { isDragModeActive, timelinePanPointerDown } from "./domain/timelineLayout.ts";
 import {
+  dragPlaceholderLayoutX,
+  dragTrackItemCount,
+  initialDragTimelinePanX,
+  isDragModeActive,
+  timelinePanPointerDown,
+} from "./domain/timelineLayout.ts";
+import {
+  clampDragTimelineScrollLeftInViewport,
   clampTimelineScrollLeftInViewport,
   measureClipHorizontalEdges,
+  measureTimelineViewportRect,
   measureTimelineViewportWidth,
+  rootFontSizePx,
 } from "./dom/measure.ts";
 import { GotClipsDragAndDropMessage, StartedTimelinePan, type Message } from "./message.ts";
 import type { Model } from "./model.ts";
@@ -122,9 +140,6 @@ export const update = (model: Model, message: Message): UpdateReturn =>
               itemId: press.itemId,
               clientX: press.clientX,
             }),
-            PrecomputeTimelinePan({
-              clientX: press.clientX,
-            }),
           ],
         ];
       },
@@ -182,7 +197,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
           [],
         ];
       },
-      ElapsedDragHold: ({ version, clientX, panX, ghostAnchorTop }) => {
+      ElapsedDragHold: ({ version, clientX, ghostAnchorTop }) => {
         if (version !== model.dragHoldVersion) {
           return [model, []];
         }
@@ -190,6 +205,19 @@ export const update = (model: Model, message: Message): UpdateReturn =>
         return Option.match(model.maybePendingClipPress, {
           onNone: () => [model, []],
           onSome: (press) => {
+            const visibleClipIds = model.clips
+              .filter((clip) => clip.id !== press.itemId)
+              .map((clip) => clip.id);
+            const targetIndex = Math.min(press.index, visibleClipIds.length);
+            const rootFontSize = rootFontSizePx();
+            const { left: viewportLeft } = measureTimelineViewportRect();
+            const panX = initialDragTimelinePanX(
+              clientX,
+              dragPlaceholderLayoutX(visibleClipIds, targetIndex, rootFontSize),
+              viewportLeft,
+              rootFontSize,
+            );
+
             const [nextModel, dragCommands] = update(
               evo(model, {
                 maybePendingClipPress: () => Option.none(),
@@ -366,26 +394,117 @@ export const update = (model: Model, message: Message): UpdateReturn =>
         }),
       EndedClipResize: () => [evo(model, { maybeClipResize: () => Option.none() }), []],
       CancelledClipResize: () => [evo(model, { maybeClipResize: () => Option.none() }), []],
+      TickDragEdgeAutoScroll: () => {
+        const { dragState } = model.clipsDragAndDrop;
+        if (dragState._tag !== "Dragging") {
+          return [model, []];
+        }
+
+        const viewport = measureTimelineViewportRect();
+        const edgeDropTarget = maybeDragEdgeDropTarget(
+          dragState.current.clientX,
+          viewport.left,
+          viewport.width,
+          TIMELINE_CLIPS_CONTAINER_ID,
+          model.clips.length - 1,
+        );
+        const delta = dragEdgeAutoScrollDelta(
+          dragState.current.clientX,
+          viewport.left,
+          viewport.width,
+        );
+
+        const nextDragScrollLeft = clampDragTimelineScrollLeftInViewport(
+          model.timelineDragScrollLeft + delta,
+          dragTrackItemCount(model.clips.length),
+          model.timelinePanX,
+        );
+        const appliedDelta = nextDragScrollLeft - model.timelineDragScrollLeft;
+        const nextDragState =
+          edgeDropTarget === null
+            ? dragState
+            : {
+                ...dragState,
+                maybeDropTarget: Option.some(edgeDropTarget),
+              };
+
+        if (appliedDelta === 0 && edgeDropTarget === null) {
+          return [model, []];
+        }
+
+        return [
+          evo(model, {
+            ...(edgeDropTarget === null
+              ? {}
+              : {
+                  clipsDragAndDrop: () => ({
+                    ...model.clipsDragAndDrop,
+                    dragState: nextDragState,
+                  }),
+                }),
+            ...(appliedDelta === 0
+              ? {}
+              : {
+                  timelineDragScrollLeft: () => nextDragScrollLeft,
+                }),
+          }),
+          [],
+        ];
+      },
       GotClipsDragAndDropMessage: ({ message: dragMessage }) => {
+        const viewport = measureTimelineViewportRect();
+        const visibleClipCount = model.clips.length - 1;
+
+        const resolvedDragMessage =
+          dragMessage._tag === "MovedPointer"
+            ? Option.match(
+                patchDragPointerAtEdges(
+                  dragMessage.clientX,
+                  viewport.left,
+                  viewport.width,
+                  TIMELINE_CLIPS_CONTAINER_ID,
+                  visibleClipCount,
+                ),
+                {
+                  onNone: () => dragMessage,
+                  onSome: (dropTarget) => ({
+                    ...dragMessage,
+                    maybeDropTarget: Option.some(dropTarget),
+                  }),
+                },
+              )
+            : dragMessage;
+
         const [nextDragAndDrop, dragCommands, maybeOutMessage] = Ui.DragAndDrop.update(
           model.clipsDragAndDrop,
-          dragMessage,
+          resolvedDragMessage,
         );
 
         const mappedCommands = Command.mapMessages(dragCommands, (message) =>
           GotClipsDragAndDropMessage({ message }),
         );
 
+        const enterDragMode =
+          !isDragModeActive(model.clipsDragAndDrop.dragState._tag) &&
+          isDragModeActive(nextDragAndDrop.dragState._tag);
+
         const clearDragSession = (nextModel: Model) =>
           evo(nextModel, {
             suppressClickForClipId: () => Option.none(),
             maybeDragGhostAnchor: () => Option.none(),
+            timelineDragScrollLeft: () => 0,
             timelinePanX: () => 0,
             maybeClipResize: () => Option.none(),
           });
 
         return Option.match(maybeOutMessage, {
-          onNone: () => [evo(model, { clipsDragAndDrop: () => nextDragAndDrop }), mappedCommands],
+          onNone: () => [
+            evo(model, {
+              clipsDragAndDrop: () => nextDragAndDrop,
+              ...(enterDragMode ? { timelineDragScrollLeft: () => 0 } : {}),
+            }),
+            mappedCommands,
+          ],
           onSome: (outMessage) =>
             M.value(outMessage).pipe(
               withUpdateReturn,

@@ -11,6 +11,12 @@ export {
   resizeClipAtPointer,
 } from "./domain/clip.ts";
 export {
+  dragEdgeAutoScrollDelta,
+  dragEdgeAutoScrollFactor,
+  maybeDragEdgeDropTarget,
+  patchDragPointerAtEdges,
+} from "./domain/dragEdgeScroll.ts";
+export {
   initialTimelinePanSession,
   tickTimelinePanInertia,
   updateTimelinePanSessionPointer,
@@ -20,8 +26,15 @@ export {
   clipLayoutStyle,
   dragClipLayoutX,
   dragClipSizePx,
+  dragPlaceholderLayoutX,
   dragSourceIndex,
+  initialDragTimelinePanX,
   dragTrackContentWidth,
+  clampDragTimelineScrollLeft,
+  dragTimelineLayerScrollX,
+  dragTimelineScrollBounds,
+  dragTimelineTrackPanX,
+  dragTrackItemCount,
   dragTrackLayoutIndexes,
   formatTimelineTimeLabel,
   ghostPositionStyle,

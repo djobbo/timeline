@@ -3,6 +3,7 @@ import { html } from "foldkit/html";
 
 import { TIMELINE_UNITS_PER_SECOND } from "../constant.ts";
 import {
+  dragTimelineLayerScrollX,
   formatTimelineTimeLabel,
   isDragModeActive,
   timeToLayoutX,
@@ -72,7 +73,7 @@ const Timeline = (model: Model) => {
         [
           TimeScale(model),
           h.div(
-            [h.Class("relative min-h-16 overflow-hidden")],
+            [h.Class("relative min-h-16")],
             [
               h.div(
                 [
@@ -87,6 +88,7 @@ const Timeline = (model: Model) => {
                 [
                   h.Class(`${timelineLayerClass(!dragActive)} z-10`),
                   h.DataAttribute("timeline-layer", "normal"),
+                  h.AriaHidden(dragActive),
                 ],
                 [NormalTimeline(model)],
               ),
@@ -94,6 +96,13 @@ const Timeline = (model: Model) => {
                 [
                   h.Class(`${timelineLayerClass(dragActive)} z-10`),
                   h.DataAttribute("timeline-layer", "drag"),
+                  ...(dragActive
+                    ? [
+                        h.Style({
+                          transform: `translateX(${dragTimelineLayerScrollX(model.timelineScrollLeft)}px)`,
+                        }),
+                      ]
+                    : []),
                 ],
                 [DragTimeline(model)],
               ),

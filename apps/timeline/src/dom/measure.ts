@@ -3,6 +3,7 @@ import { Option } from "effect";
 import { DROP_PLACEHOLDER_ID } from "../constant.ts";
 import type { Clip } from "../domain/clip.ts";
 import {
+  clampDragTimelineScrollLeft,
   clampTimelineScrollLeft,
   measureTimelinePanX as measureTimelinePanXPure,
   timelineScrollLeftForStartAtCenter,
@@ -11,12 +12,21 @@ import {
 export const rootFontSizePx = (): number =>
   parseFloat(getComputedStyle(document.documentElement).fontSize);
 
-export const measureTimelineViewportWidth = (): number => {
+const timelineViewportElement = (): HTMLElement | null => {
   const viewport = document.querySelector(".timeline-viewport");
-  if (!(viewport instanceof HTMLElement)) {
-    return 0;
+  return viewport instanceof HTMLElement ? viewport : null;
+};
+
+export const measureTimelineViewportWidth = (): number =>
+  timelineViewportElement()?.clientWidth ?? 0;
+
+export const measureTimelineViewportRect = (): { left: number; width: number } => {
+  const viewport = timelineViewportElement();
+  if (!viewport) {
+    return { left: 0, width: 0 };
   }
-  return viewport.clientWidth;
+  const rect = viewport.getBoundingClientRect();
+  return { left: rect.left, width: rect.width };
 };
 
 export const readTimelinePanX = (): number => {
@@ -73,6 +83,19 @@ export const clampTimelineScrollLeftInViewport = (
   clips: readonly Clip[],
   zoom: number,
 ): number => clampTimelineScrollLeft(scrollLeft, clips, zoom, measureTimelineViewportWidth());
+
+export const clampDragTimelineScrollLeftInViewport = (
+  scrollLeft: number,
+  itemCount: number,
+  panX: number,
+): number =>
+  clampDragTimelineScrollLeft(
+    scrollLeft,
+    itemCount,
+    measureTimelineViewportWidth(),
+    panX,
+    rootFontSizePx(),
+  );
 
 export const timelineScrollLeftForStartAtCenterInViewport = (
   clips: readonly Clip[],

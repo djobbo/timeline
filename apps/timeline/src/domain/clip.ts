@@ -17,7 +17,7 @@ export const Clip = S.Struct({
 export type Clip = typeof Clip.Type;
 
 export const clipPreviewUrl = (id: string): string =>
-  `https://picsum.photos/seed/${encodeURIComponent(id)}/1080/1080`;
+  `https://picsum.photos/seed/${encodeURIComponent(id)}/400/400`;
 
 export const makeClip = (
   id: string,

@@ -18,3 +18,6 @@ export const TIMELINE_UNITS_PER_SECOND = 100;
 export const MIN_CLIP_DURATION = 40;
 export const GHOST_GRAB_RATIO_X = 0.5;
 export const DROP_PLACEHOLDER_ID = "drop-placeholder";
+export const DRAG_EDGE_AUTO_SCROLL_EDGE_PX = 48;
+export const DRAG_EDGE_AUTO_SCROLL_MAX_SPEED = 6;
+export const DRAG_EDGE_AUTO_SCROLL_EXPONENT = 2.5;

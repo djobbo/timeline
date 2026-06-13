@@ -49,6 +49,7 @@ export const Model = S.Struct({
   maybeDragGhostAnchor: S.Option(DragGhostAnchor),
   timelinePanX: S.Number,
   timelineScrollLeft: S.Number,
+  timelineDragScrollLeft: S.Number,
   maybeTimelinePan: S.Option(TimelinePanSession),
   timelinePanInertiaVelocity: S.Number,
   suppressClickForClipId: S.Option(S.String),

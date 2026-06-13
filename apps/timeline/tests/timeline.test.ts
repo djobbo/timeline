@@ -11,8 +11,16 @@ import {
   TIMELINE_UNITS_PER_SECOND,
   clampTimelineScrollLeft,
   clipLayoutStyle,
+  clampDragTimelineScrollLeft,
+  dragEdgeAutoScrollDelta,
+  dragEdgeAutoScrollFactor,
+  dragTimelineScrollBounds,
+  maybeDragEdgeDropTarget,
   dragClipLayoutX,
   dragClipSizePx,
+  dragPlaceholderLayoutX,
+  dragTimelineLayerScrollX,
+  initialDragTimelinePanX,
   dragSourceIndex,
   dragTrackContentWidth,
   dragTrackLayoutIndexes,
@@ -50,6 +58,7 @@ import {
   PressedClip,
   ReleasedClip,
   StartedTimelinePan,
+  TickDragEdgeAutoScroll,
   TickTimelinePanInertia,
   createTestModel,
   dragTimelineTrackStyle,
@@ -129,7 +138,7 @@ describe("timeline logic", () => {
 
       expect(Option.isSome(model.maybePendingClipPress)).toBe(true);
       expect(model.dragHoldVersion).toBe(1);
-      expect(commands).toHaveLength(2);
+      expect(commands).toHaveLength(1);
     });
 
     test("ReleasedClip before hold clears pending press", () => {
@@ -199,10 +208,10 @@ describe("timeline logic", () => {
       expect(dragClipLayoutX(1)).toBe(TIMELINE_CLIP_PADDING_X_PX + dragClipSizePx().width + 4);
     });
 
-    test("dragTimelineTrackStyle applies pan offset and min width", () => {
-      const model = createTestModel({ timelinePanX: 42 });
+    test("dragTimelineTrackStyle applies pan and drag scroll offset", () => {
+      const model = createTestModel({ timelinePanX: 42, timelineDragScrollLeft: 10 });
       expect(dragTimelineTrackStyle(model, 3)).toEqual({
-        transform: "translateX(42px)",
+        transform: "translateX(32px)",
         minWidth: `${dragTrackContentWidth(3)}px`,
       });
     });
@@ -241,6 +250,16 @@ describe("timeline logic", () => {
   });
 
   describe("drag pan offset under placeholder", () => {
+    test("initialDragTimelinePanX aligns ghost center to placeholder at drag start", () => {
+      const layoutX = dragPlaceholderLayoutX(["a", "b"], 1);
+      const { width } = dragClipSizePx();
+      const viewportLeft = 100;
+      const clientX = 400;
+      const panX = initialDragTimelinePanX(clientX, layoutX, viewportLeft);
+      const placeholderCenter = viewportLeft + layoutX + panX + width / 2;
+      expect(placeholderCenter).toBeCloseTo(clientX, 5);
+    });
+
     test("measureTimelinePanX aligns placeholder center to pointer", () => {
       const placeholderLeft = 300;
       const clientX = 400;
@@ -479,6 +498,68 @@ describe("timeline logic", () => {
       expect(clampTimelineScrollLeft(minScrollLeft - 100, clips, zoom, viewportWidth)).toBe(
         minScrollLeft,
       );
+    });
+  });
+
+  describe("drag edge auto scroll", () => {
+    test("dragEdgeAutoScrollDelta is zero away from viewport edges", () => {
+      expect(dragEdgeAutoScrollDelta(500, 100, 800)).toBe(0);
+    });
+
+    test("dragEdgeAutoScrollFactor is null outside the edge threshold", () => {
+      expect(dragEdgeAutoScrollFactor(48, 48)).toBeNull();
+      expect(dragEdgeAutoScrollFactor(0, 48)).toBe(1);
+    });
+
+    test("dragEdgeAutoScrollFactor grows exponentially closer to the edge", () => {
+      const midZone = dragEdgeAutoScrollFactor(24, 48, 2.5)!;
+      const nearEdge = dragEdgeAutoScrollFactor(4, 48, 2.5)!;
+      expect(nearEdge).toBeGreaterThan(midZone);
+      expect(midZone).toBeGreaterThan(0);
+    });
+
+    test("dragEdgeAutoScrollDelta is slow mid-zone and faster at the edge", () => {
+      const midZone = dragEdgeAutoScrollDelta(124, 100, 800, 48, 6, 2.5);
+      const nearEdge = dragEdgeAutoScrollDelta(104, 100, 800, 48, 6, 2.5);
+      expect(Math.abs(nearEdge)).toBeGreaterThan(Math.abs(midZone));
+      expect(Math.abs(midZone)).toBeLessThan(6);
+    });
+
+    test("TickDragEdgeAutoScroll is ignored outside drag", () => {
+      Story.story(
+        update,
+        Story.with(createTestModel()),
+        Story.message(TickDragEdgeAutoScroll()),
+        Story.model((model) => {
+          expect(model.timelineScrollLeft).toBe(0);
+          expect(model.timelineDragScrollLeft).toBe(0);
+          expect(model.timelinePanX).toBe(0);
+        }),
+      );
+    });
+
+    test("dragTimelineLayerScrollX cancels frozen normal timeline scroll", () => {
+      expect(dragTimelineLayerScrollX(100)).toBe(100);
+    });
+
+    test("dragTimelineScrollBounds account for pan offset and drag track width", () => {
+      const bounds = dragTimelineScrollBounds(5, 200, 40);
+      expect(bounds.minScrollLeft).toBe(0);
+      expect(bounds.maxScrollLeft).toBeGreaterThan(0);
+      expect(clampDragTimelineScrollLeft(-50, 5, 200, 40)).toBe(0);
+      expect(dragTimelineScrollBounds(5, 200, -300).maxScrollLeft).toBe(0);
+    });
+
+    test("maybeDragEdgeDropTarget pins first and last insertion indexes", () => {
+      expect(maybeDragEdgeDropTarget(110, 100, 800, "timeline-clips", 2)).toEqual({
+        containerId: "timeline-clips",
+        index: 0,
+      });
+      expect(maybeDragEdgeDropTarget(890, 100, 800, "timeline-clips", 2)).toEqual({
+        containerId: "timeline-clips",
+        index: 2,
+      });
+      expect(maybeDragEdgeDropTarget(500, 100, 800, "timeline-clips", 2)).toBeNull();
     });
   });
 
