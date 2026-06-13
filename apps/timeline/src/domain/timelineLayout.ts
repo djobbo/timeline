@@ -125,6 +125,26 @@ export const timelineScrollLeftForStartAtCenter = (
   return clampTimelineScrollLeft(startX - viewportCenter, clips, zoom, viewportWidth);
 };
 
+export const timelineScrollLeftForClipStartAtPointer = (
+  clips: readonly Clip[],
+  clipIndex: number,
+  clientX: number,
+  viewportLeft: number,
+  zoom: number,
+  viewportWidth: number,
+): number => {
+  const clipStartX = normalClipLayoutX(clips, clipIndex, zoom);
+  const idealScrollLeft = clipStartX - (clientX - viewportLeft);
+  const minScrollLeft = timelineEndLayoutX(clips, zoom) - viewportWidth;
+
+  return Math.max(minScrollLeft, idealScrollLeft);
+};
+
+export const dragPointerClientX = (
+  dragState: { readonly _tag: string; readonly current?: { readonly clientX: number } },
+  anchorClientX: number,
+): number => (dragState._tag === "Dragging" ? dragState.current!.clientX : anchorClientX);
+
 export const measureTimelinePanX = (
   clientX: number,
   trackPanX: number,

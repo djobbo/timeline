@@ -10,8 +10,8 @@ import {
 } from "./constant.ts";
 import { clipPreviewUrl, packClipsFromZero, resizeClipAtPointer } from "./domain/clip.ts";
 import {
-  dragEdgeAutoScrollDelta,
   maybeDragEdgeDropTarget,
+  nextDragEdgeAutoScroll,
   patchDragPointerAtEdges,
 } from "./domain/dragEdgeScroll.ts";
 import {
@@ -21,13 +21,14 @@ import {
 } from "./domain/pan.ts";
 import {
   dragPlaceholderLayoutX,
+  dragPointerClientX,
   dragTrackItemCount,
   initialDragTimelinePanX,
   isDragModeActive,
   timelinePanPointerDown,
+  timelineScrollLeftForClipStartAtPointer,
 } from "./domain/timelineLayout.ts";
 import {
-  clampDragTimelineScrollLeftInViewport,
   clampTimelineScrollLeftInViewport,
   measureClipHorizontalEdges,
   measureTimelineViewportRect,
@@ -408,18 +409,15 @@ export const update = (model: Model, message: Message): UpdateReturn =>
           TIMELINE_CLIPS_CONTAINER_ID,
           model.clips.length - 1,
         );
-        const delta = dragEdgeAutoScrollDelta(
+        const { nextDragScrollLeft, appliedDelta } = nextDragEdgeAutoScroll(
+          model.timelineDragScrollLeft,
+          model.timelinePanX,
           dragState.current.clientX,
           viewport.left,
           viewport.width,
-        );
-
-        const nextDragScrollLeft = clampDragTimelineScrollLeftInViewport(
-          model.timelineDragScrollLeft + delta,
           dragTrackItemCount(model.clips.length),
-          model.timelinePanX,
+          rootFontSizePx(),
         );
-        const appliedDelta = nextDragScrollLeft - model.timelineDragScrollLeft;
         const nextDragState =
           edgeDropTarget === null
             ? dragState
@@ -509,24 +507,46 @@ export const update = (model: Model, message: Message): UpdateReturn =>
             M.value(outMessage).pipe(
               withUpdateReturn,
               M.tagsExhaustive({
-                Reordered: ({ itemId, fromIndex, toIndex }) => [
-                  clearDragSession(
-                    evo(model, {
-                      clips: (clips) => {
-                        const clip = clips.find((clip) => clip.id === itemId);
-                        if (!clip) {
-                          return clips;
-                        }
-                        const newClips = [...clips];
-                        newClips.splice(fromIndex, 1);
-                        newClips.splice(toIndex, 0, clip);
-                        return packClipsFromZero(newClips);
-                      },
-                      clipsDragAndDrop: () => nextDragAndDrop,
+                Reordered: ({ itemId, fromIndex, toIndex }) => {
+                  const reorderedClips = (() => {
+                    const clip = model.clips.find((clip) => clip.id === itemId);
+                    if (!clip) {
+                      return model.clips;
+                    }
+                    const newClips = [...model.clips];
+                    newClips.splice(fromIndex, 1);
+                    newClips.splice(toIndex, 0, clip);
+                    return packClipsFromZero(newClips);
+                  })();
+
+                  const pointerClientX = dragPointerClientX(
+                    model.clipsDragAndDrop.dragState,
+                    Option.match(model.maybeDragGhostAnchor, {
+                      onNone: () => 0,
+                      onSome: ({ anchorClientX }) => anchorClientX,
                     }),
-                  ),
-                  mappedCommands,
-                ],
+                  );
+
+                  const scrollLeft = timelineScrollLeftForClipStartAtPointer(
+                    reorderedClips,
+                    toIndex,
+                    pointerClientX,
+                    viewport.left,
+                    model.zoom,
+                    measureTimelineViewportWidth(),
+                  );
+
+                  return [
+                    clearDragSession(
+                      evo(model, {
+                        clips: () => reorderedClips,
+                        clipsDragAndDrop: () => nextDragAndDrop,
+                        timelineScrollLeft: () => scrollLeft,
+                      }),
+                    ),
+                    mappedCommands,
+                  ];
+                },
                 Cancelled: () => [
                   clearDragSession(evo(model, { clipsDragAndDrop: () => nextDragAndDrop })),
                   mappedCommands,

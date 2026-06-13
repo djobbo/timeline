@@ -19,8 +19,12 @@ import {
   dragClipLayoutX,
   dragClipSizePx,
   dragPlaceholderLayoutX,
+  dragPointerClientX,
   dragTimelineLayerScrollX,
+  dragTimelineTrackPanX,
   initialDragTimelinePanX,
+  nextDragEdgeAutoScroll,
+  normalClipLayoutX,
   dragSourceIndex,
   dragTrackContentWidth,
   dragTrackLayoutIndexes,
@@ -43,6 +47,7 @@ import {
   timelinePanPointerDown,
   timelineScaleSeconds,
   timelineScrollBounds,
+  timelineScrollLeftForClipStartAtPointer,
   timelineScrollLeftForStartAtCenter,
 } from "../src/logic.ts";
 import {
@@ -58,6 +63,7 @@ import {
   PressedClip,
   ReleasedClip,
   StartedTimelinePan,
+  GotClipsDragAndDropMessage,
   TickDragEdgeAutoScroll,
   TickTimelinePanInertia,
   createTestModel,
@@ -68,6 +74,10 @@ import {
 
 const viewportWidth = 800;
 const zoom = 1;
+
+const mountTimelineViewport = (width: number): void => {
+  document.body.innerHTML = `<div class="timeline-viewport" style="width:${width}px;height:4rem"></div>`;
+};
 
 const clipA = makeClip("a", 100, { startTime: 0 });
 const clipB = makeClip("b", 150, { startTime: 100 });
@@ -509,6 +519,7 @@ describe("timeline logic", () => {
     test("dragEdgeAutoScrollFactor is null outside the edge threshold", () => {
       expect(dragEdgeAutoScrollFactor(48, 48)).toBeNull();
       expect(dragEdgeAutoScrollFactor(0, 48)).toBe(1);
+      expect(dragEdgeAutoScrollFactor(-20, 48)).toBe(1);
     });
 
     test("dragEdgeAutoScrollFactor grows exponentially closer to the edge", () => {
@@ -560,6 +571,173 @@ describe("timeline logic", () => {
         index: 2,
       });
       expect(maybeDragEdgeDropTarget(500, 100, 800, "timeline-clips", 2)).toBeNull();
+    });
+
+    test("dragTimelineTrackPanX applies drag scroll on the track only", () => {
+      expect(dragTimelineTrackPanX(42, 10)).toBe(32);
+      expect(dragTimelineTrackPanX(-20, 0)).toBe(-20);
+    });
+
+    test("nextDragEdgeAutoScroll does not scroll away from edges", () => {
+      const atCenter = nextDragEdgeAutoScroll(0, 0, 500, 100, 800, 5);
+      expect(atCenter.appliedDelta).toBe(0);
+      expect(atCenter.nextDragScrollLeft).toBe(0);
+    });
+
+    test("nextDragEdgeAutoScroll scrolls near the right edge with pan-aware bounds", () => {
+      const { appliedDelta, nextDragScrollLeft } = nextDragEdgeAutoScroll(0, 40, 290, 100, 200, 8);
+      expect(appliedDelta).toBeGreaterThan(0);
+      expect(nextDragScrollLeft).toBe(appliedDelta);
+    });
+
+    test("nextDragEdgeAutoScroll respects pan offset when clamping max scroll", () => {
+      const withoutPan = dragTimelineScrollBounds(8, 200, 0).maxScrollLeft;
+      const withPan = dragTimelineScrollBounds(8, 200, 40).maxScrollLeft;
+      expect(withPan).toBeGreaterThan(withoutPan);
+      expect(withPan).toBeGreaterThan(0);
+    });
+
+    test("TickDragEdgeAutoScroll updates drag scroll and edge drop target while dragging", () => {
+      mountTimelineViewport(200);
+
+      Story.story(
+        update,
+        Story.with(
+          createTestModel({
+            timelinePanX: 20,
+            timelineDragScrollLeft: 0,
+            clips: packClipsFromZero([
+              makeClip("1", 100),
+              makeClip("2", 100),
+              makeClip("3", 100),
+              makeClip("4", 100),
+              makeClip("5", 100),
+              makeClip("6", 100),
+              makeClip("7", 100),
+              makeClip("8", 100),
+            ]),
+            clipsDragAndDrop: {
+              ...Ui.DragAndDrop.init({
+                id: "clips-drag-and-drop",
+                orientation: "Horizontal",
+              }),
+              dragState: {
+                _tag: "Dragging",
+                itemId: "1",
+                sourceContainerId: "timeline-clips",
+                sourceIndex: 0,
+                origin: { screenX: 0, screenY: 0 },
+                current: { clientX: 290, clientY: 100 },
+                maybeDropTarget: Option.none(),
+              },
+            },
+          }),
+        ),
+        Story.message(TickDragEdgeAutoScroll()),
+        Story.model((model) => {
+          expect(model.timelineDragScrollLeft).toBeGreaterThan(0);
+          expect(model.timelinePanX).toBe(20);
+          expect(
+            Option.match(Ui.DragAndDrop.maybeDropTarget(model.clipsDragAndDrop), {
+              onNone: () => -1,
+              onSome: ({ index }) => index,
+            }),
+          ).toBe(7);
+        }),
+      );
+    });
+  });
+
+  describe("drag drop scroll", () => {
+    test("timelineScrollLeftForClipStartAtPointer aligns clip start under pointer", () => {
+      const clips = packClipsFromZero([makeClip("a", 100), makeClip("b", 150)]);
+      const viewportLeft = 100;
+      const clipIndex = 1;
+      const clipStartX = normalClipLayoutX(clips, clipIndex, zoom);
+      const clientX = viewportLeft + clipStartX - 50;
+
+      const scrollLeft = timelineScrollLeftForClipStartAtPointer(
+        clips,
+        clipIndex,
+        clientX,
+        viewportLeft,
+        zoom,
+        viewportWidth,
+      );
+
+      expect(scrollLeft).toBe(50);
+      expect(viewportLeft + clipStartX - scrollLeft).toBeCloseTo(clientX, 5);
+    });
+
+    test("dragPointerClientX prefers dragging pointer over ghost anchor", () => {
+      expect(dragPointerClientX({ _tag: "Dragging", current: { clientX: 420 } }, 300)).toBe(420);
+      expect(dragPointerClientX({ _tag: "Pending" }, 300)).toBe(300);
+    });
+
+    test("reorder scrolls normal timeline so dropped clip start is under pointer", () => {
+      mountTimelineViewport(viewportWidth);
+
+      const clips = packClipsFromZero([makeClip("1", 250), makeClip("2", 200)]);
+      const pointerClientX = 500;
+      const reorderedClips = packClipsFromZero([makeClip("2", 200), makeClip("1", 250)]);
+      const viewportLeft = document
+        .querySelector(".timeline-viewport")!
+        .getBoundingClientRect().left;
+      const expectedScroll = timelineScrollLeftForClipStartAtPointer(
+        reorderedClips,
+        1,
+        pointerClientX,
+        viewportLeft,
+        zoom,
+        viewportWidth,
+      );
+
+      Story.story(
+        update,
+        Story.with(
+          createTestModel({
+            zoom,
+            clips,
+            timelineScrollLeft: -300,
+            timelinePanX: 15,
+            timelineDragScrollLeft: 80,
+            maybeDragGhostAnchor: Option.some({
+              anchorTop: 200,
+              anchorClientX: pointerClientX,
+            }),
+            clipsDragAndDrop: {
+              ...Ui.DragAndDrop.init({
+                id: "clips-drag-and-drop",
+                orientation: "Horizontal",
+              }),
+              dragState: {
+                _tag: "Dragging",
+                itemId: "1",
+                sourceContainerId: "timeline-clips",
+                sourceIndex: 0,
+                origin: { screenX: 0, screenY: 0 },
+                current: { clientX: pointerClientX, clientY: 200 },
+                maybeDropTarget: Option.some({
+                  containerId: "timeline-clips",
+                  index: 1,
+                }),
+              },
+            },
+          }),
+        ),
+        Story.message(GotClipsDragAndDropMessage({ message: Ui.DragAndDrop.ReleasedPointer() })),
+        Story.model((model) => {
+          const clipStartX = normalClipLayoutX(reorderedClips, 1, zoom);
+          expect(model.clips.map((clip) => clip.id)).toEqual(["2", "1"]);
+          expect(model.timelinePanX).toBe(0);
+          expect(model.timelineDragScrollLeft).toBe(0);
+          expect(model.timelineScrollLeft).toBe(expectedScroll);
+          expect(viewportLeft + clipStartX - model.timelineScrollLeft).toBeCloseTo(
+            pointerClientX,
+            5,
+          );
+        }),
+      );
     });
   });
 

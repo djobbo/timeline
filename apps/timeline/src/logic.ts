@@ -14,6 +14,7 @@ export {
   dragEdgeAutoScrollDelta,
   dragEdgeAutoScrollFactor,
   maybeDragEdgeDropTarget,
+  nextDragEdgeAutoScroll,
   patchDragPointerAtEdges,
 } from "./domain/dragEdgeScroll.ts";
 export {
@@ -27,6 +28,7 @@ export {
   dragClipLayoutX,
   dragClipSizePx,
   dragPlaceholderLayoutX,
+  dragPointerClientX,
   dragSourceIndex,
   initialDragTimelinePanX,
   dragTrackContentWidth,
@@ -51,5 +53,6 @@ export {
   timelineScaleSeconds,
   timelineScaleWidth,
   timelineScrollBounds,
+  timelineScrollLeftForClipStartAtPointer,
   timelineScrollLeftForStartAtCenter,
 } from "./domain/timelineLayout.ts";

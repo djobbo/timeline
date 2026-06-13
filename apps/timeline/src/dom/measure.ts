@@ -17,16 +17,33 @@ const timelineViewportElement = (): HTMLElement | null => {
   return viewport instanceof HTMLElement ? viewport : null;
 };
 
-export const measureTimelineViewportWidth = (): number =>
-  timelineViewportElement()?.clientWidth ?? 0;
+const readElementWidthPx = (element: HTMLElement): number => {
+  const measured = element.clientWidth || element.getBoundingClientRect().width;
+  if (measured > 0) {
+    return measured;
+  }
+
+  const inlineWidth = element.style.width;
+  if (inlineWidth.endsWith("px")) {
+    return parseFloat(inlineWidth);
+  }
+
+  return 0;
+};
+
+export const measureTimelineViewportWidth = (): number => {
+  const viewport = timelineViewportElement();
+  return viewport ? readElementWidthPx(viewport) : 0;
+};
 
 export const measureTimelineViewportRect = (): { left: number; width: number } => {
   const viewport = timelineViewportElement();
   if (!viewport) {
     return { left: 0, width: 0 };
   }
+
   const rect = viewport.getBoundingClientRect();
-  return { left: rect.left, width: rect.width };
+  return { left: rect.left, width: readElementWidthPx(viewport) };
 };
 
 export const readTimelinePanX = (): number => {

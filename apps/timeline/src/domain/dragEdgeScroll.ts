@@ -5,6 +5,7 @@ import {
   DRAG_EDGE_AUTO_SCROLL_EXPONENT,
   DRAG_EDGE_AUTO_SCROLL_MAX_SPEED,
 } from "../constant.ts";
+import { clampDragTimelineScrollLeft } from "./timelineLayout.ts";
 
 export type DragEdgeDropTarget = {
   readonly containerId: string;
@@ -16,11 +17,12 @@ export const dragEdgeAutoScrollFactor = (
   edgePixels = DRAG_EDGE_AUTO_SCROLL_EDGE_PX,
   exponent = DRAG_EDGE_AUTO_SCROLL_EXPONENT,
 ): number | null => {
-  if (distanceFromEdge < 0 || distanceFromEdge >= edgePixels) {
+  const clampedDistance = Math.max(0, distanceFromEdge);
+  if (clampedDistance >= edgePixels) {
     return null;
   }
 
-  const proximity = 1 - distanceFromEdge / edgePixels;
+  const proximity = 1 - clampedDistance / edgePixels;
   return Math.pow(proximity, exponent);
 };
 
@@ -75,7 +77,40 @@ export const maybeDragEdgeDropTarget = (
     return { containerId, index: visibleClipCount };
   }
 
+  // pointer past the viewport edge still counts as an edge hover
+  if (clientX < viewportLeft) {
+    return { containerId, index: 0 };
+  }
+
+  if (clientX > viewportLeft + viewportWidth) {
+    return { containerId, index: visibleClipCount };
+  }
+
   return null;
+};
+
+export const nextDragEdgeAutoScroll = (
+  dragScrollLeft: number,
+  panX: number,
+  clientX: number,
+  viewportLeft: number,
+  viewportWidth: number,
+  itemCount: number,
+  rootFontSize = 16,
+): { nextDragScrollLeft: number; appliedDelta: number } => {
+  const delta = dragEdgeAutoScrollDelta(clientX, viewportLeft, viewportWidth);
+  const nextDragScrollLeft = clampDragTimelineScrollLeft(
+    dragScrollLeft + delta,
+    itemCount,
+    viewportWidth,
+    panX,
+    rootFontSize,
+  );
+
+  return {
+    nextDragScrollLeft,
+    appliedDelta: nextDragScrollLeft - dragScrollLeft,
+  };
 };
 
 export const patchDragPointerAtEdges = (
