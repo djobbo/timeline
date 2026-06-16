@@ -1,0 +1,25 @@
+{
+  "name": "timeline",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "check": "vp check",
+    "test": "vp test"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "catalog:",
+    "effect": "catalog:",
+    "foldkit": "^0.106.0",
+    "tailwindcss": "catalog:",
+    "uuid": "catalog:"
+  },
+  "devDependencies": {
+    "@foldkit/vite-plugin": "^0.8.0",
+    "happy-dom": "catalog:",
+    "typescript": "^6.0.3",
+    "vite-plus": "catalog:"
+  }
+}

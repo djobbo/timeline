@@ -1,0 +1,185 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #0f1419;
+  --surface: #1a2332;
+  --border: #2d3a4f;
+  --text: #e6edf3;
+  --muted: #8b9cb3;
+  --accent: #3d8bfd;
+  --error: #f85149;
+  --warning: #d29922;
+  --info: #58a6ff;
+  --success: #3fb950;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+@keyframes timeline-clip-shake {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+
+  25% {
+    transform: rotate(-2deg);
+  }
+
+  75% {
+    transform: rotate(2deg);
+  }
+}
+
+.timeline-layer {
+  transition: opacity 250ms ease;
+  pointer-events: none;
+}
+
+.timeline-layer-active {
+  opacity: 1;
+}
+
+[data-timeline-layer="drag"].timeline-layer-active {
+  pointer-events: auto;
+}
+
+.timeline-layer-inactive {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.timeline-clips-track button,
+.timeline-clip-resize-handle {
+  pointer-events: auto;
+}
+
+.timeline-clip-shake {
+  animation: timeline-clip-shake 0.35s ease-in-out infinite;
+}
+
+.timeline-clip-preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+
+.timeline-clips-track {
+  position: relative;
+  overflow: hidden;
+}
+
+.timeline-viewport {
+  width: 100%;
+}
+
+.timeline-pan-surface {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.timeline-viewport-panning,
+.timeline-viewport-panning .timeline-pan-surface {
+  cursor: grabbing;
+}
+
+.timeline-scale {
+  position: relative;
+  height: 1.75rem;
+}
+
+.timeline-scale-track {
+  position: relative;
+  height: 100%;
+}
+
+.timeline-scale-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--border);
+  padding-left: 0.25rem;
+}
+
+.timeline-scale-label {
+  display: inline-block;
+  font-size: 0.75rem;
+  line-height: 1.75rem;
+  color: var(--muted);
+  user-select: none;
+}
+
+.timeline-drag-ghost {
+  z-index: 9999;
+  pointer-events: none;
+}
+
+.timeline-clip-layout {
+  position: absolute;
+  top: 0;
+}
+
+.timeline-clip-resize-handle {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  width: 0.5rem;
+  height: 100%;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.timeline-clip-resize-handle-left {
+  left: 0;
+  transform: translateX(-50%);
+}
+
+.timeline-clip-resize-handle-right {
+  right: 0;
+  transform: translateX(50%);
+}
+
+.timeline-clip-resize-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0.25rem 0.125rem;
+  border-radius: 9999px;
+  background: rgb(96 165 250 / 0.9);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.timeline-clip-selected .timeline-clip-resize-handle::after {
+  opacity: 1;
+}
+
+[data-timeline-layer="drag"] .timeline-clip-layout {
+  transition: transform 200ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timeline-layer {
+    transition: none;
+  }
+
+  [data-timeline-layer="drag"] .timeline-clip-layout {
+    transition: none;
+  }
+
+  .timeline-clip-shake {
+    animation: none;
+  }
+}
